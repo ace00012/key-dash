@@ -6,7 +6,7 @@
 .text
 .global main
 
-user_death_sound:
+user_death_audio:
 
 	# Initial death sound
 
