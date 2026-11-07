@@ -1,8 +1,8 @@
 # Samantha Brix
 # service 31 and 33 require 4 parameters: pitch ($a0), duration in milliseconds ($a1), instrument ($a2), and volume ($a3)
+# use service 31 so that it immediately plays the next note
+
 .data
-
-
 .text
 .global main
 
