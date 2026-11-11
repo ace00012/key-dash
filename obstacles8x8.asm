@@ -1,0 +1,421 @@
+# Important: do not put any other data before the frameBuffer
+# Also: the Bitmap Display tool must be connected to MARS and set to
+#   display width in pixels: 512
+#   display height in pixels: 256
+#   base address for display: 0x10010000 (static data) (this is the default starting address of the .data segment)
+.data
+imageBuffer: .space 0x2000 # allocate space for 64 x 32 x 4 (each pixel is stored with a word)
+
+# colors
+red: .word 0x00FF0000
+orange: .word 0x00FF9900
+yellow: .word 0x00FFFF00
+green: .word 0x0000FF00
+aqua: .word 0x0000FFFF
+blue: .word 0x000000FF
+magenta: .word 0x00FF00FF
+purple: .word 0x009900FF
+white: .word 0x00FFFFFF
+black: .word 0x00000000
+gray: .word 0x00999999 
+grey: .word 0x00999999 # account for both spellings 
+
+.word 
+.text
+.globl main
+main:
+	# Triangle; left x-coordinate x1 is 200, width is 25
+	# top y-coordinate y1 is 100, height is 50. Coordinate system starts with (0,0)
+	# color is given in $s0
+	li $a0,5
+	li $a1,5
+	li $a2,5
+	li $a3,4
+	lw $s0, magenta
+	# invoke the procedure:  
+	jal triangle
+	
+	# Square
+	li $a0, 11
+	li $a1, 5
+	li $a2, 11
+	li $a3, 5
+	lw $s0, grey
+	# invoke the procedure:
+	jal rectangle
+	.
+	# Upside down triangle
+	li $a0, 17
+	li $a1, 5
+	li $a2, 17
+	li $a3, 5
+	lw $s0, purple
+	# invoke the procedure: 
+	jal UDtriangle
+	
+	# Circle
+	li $a0, 24
+	li $a1, 24
+	li $a2, 3
+	lw $s0, green
+	# invoke the procedure: 
+	jal circle
+	
+	# Lock
+	li $s0, 0x00CCCCCC
+	
+	li $a0, 45
+	li $a1, 11
+	li $a2, 5
+	li $a3, 16
+	jal rectangle
+	
+	lw $s0, gray
+	
+	li $a0, 47
+	li $a1, 7
+	li $a2, 7
+	li $a3, 5
+	jal rectangle
+	
+	li $a0, 48
+	li $a1, 5
+	li $a2, 6
+	li $a3, 12
+	jal rectangle
+	
+	li $a0, 46
+	li $a1, 9
+	li $a2, 12
+	li $a3, 8
+	jal triangle
+
+	# Exit after returning
+	li $v0,10
+	syscall
+# ---------------------------------------------------
+# procedure: rectangle
+# $a0 is x1 (i.e., left edge; must be within the display)
+# $a1 is width (must be nonnegative and within the display)
+# $a2 is y1 (i.e., top edge, increasing down; must be within the display)
+# $a3 is height (must be nonnegative and within the display)
+# $s0 is color (contents stored in $t0)
+# ---------------------------------------------------
+rectangle:
+
+	beq $a1,$zero,rectangleReturn # zero width: draw nothing
+	beq $a3,$zero,rectangleReturn # zero height: draw nothing
+
+	move $t0,$s0 # color: from $s0
+	# currently disabled grasdient to focus on correct function of procedure
+	li $t5,0x00000000 # color shift between rows; 
+	li $t6,-0x00000000 # color shift between columns; 
+	
+	la $t1,imageBuffer
+	add $a1,$a1,$a0 # x2=width+x1
+	add $a3,$a3,$a2 # y2=height+y1
+	sll $a0,$a0,2 # scale x1 value to bytes (4 bytes per pixel)
+	sll $a1,$a1,2 # scale x2 value to bytes (4 bytes per pixel)
+	sll $a2,$a2,8 # scale y1 value to bytes (64*4 bytes per display row)
+	sll $a3,$a3,8 # scale y2 value to bytes (64*4 bytes per display row)
+	
+	addu $t2,$a2,$t1 # row starting address(base + y1_scaled)
+	addu $a2,$t2,$a0 # first row pixel starting address(base + y1_scaled +X1_scaled)
+	
+	addu $a3,$a3,$t1 # ending row address (base + y2_scaled)
+	addu $a3,$a3,$a0 # last row ending pixell addresss(base + y2_scaled +x2_scaled)
+	
+	addu $t2,$t2,$a1 # and compute the ending address for first rectangle row (base + y1_scaled + x2_scaled)
+	li $t4,0x100 # offset per display row in bytes. 0x100 = 256 = 64*4
+	
+rectangleYloop:
+	
+	move $t3, $a2 # pointer to current pixel to start X loops; start at top-left corner
+	# li $t0, 0x00FFFFFF # reset color
+	# addu $t0, $t0, $t5 # shift color gradient to start new row
+	# addiu $t5, $t5, 0x00000200 # slightly alter color shift for next row
+	
+rectangleXloop:
+	sw $t0,($t3) # paint this pixel
+	addiu $t3,$t3,4 # increment byte address
+	#addu $t0, $t0, $t6 # shift color in current row
+	bne $t3,$t2,rectangleXloop # keep going if not past the right edge of the rectangle
+	
+	# continue Y loop for each row
+	# advance one row (left-edge pointer)
+	addu $a2, $a2, $t4 # row starting address + offset per display row
+	# advance one row (right-edge pointer)
+	addu $t2, $t2, $t4 # row ending address + offset per display row
+	bne $a2,$a3,rectangleYloop # keep going if not exceeding the bottom of the rectangle
+	
+# return from the rectangle procedure
+rectangleReturn:
+	jr $ra
+	
+# ---------------------------------------------------
+# procedure: triangle
+# $a0 is x1 (i.e., left edge; must be within the display)
+# $a1 is width (must be nonnegative and within the display)
+# $a2 is y1 (i.e., top edge, increasing down; must be within the display)
+# $a3 is height (must be nonnegative and within the display)
+# $s0 is color (contents stored in $t0)
+# currently does not have gradient active
+# ---------------------------------------------------
+triangle:
+	
+	beq $a1,$zero,triangleReturn # zero width: draw nothing
+	beq $a3,$zero,triangleReturn # zero height: draw nothing
+	
+	move $t7,$a1 # original width
+	move $t8,$a3 # original height
+	
+	move $t0,$s0 # color: from $s0
+	
+	la $t1,imageBuffer
+	add $a1,$a1,$a0 # x2=width+x1
+	add $a3,$a3,$a2 # y2=height+y1; will start from bottom row and draw to top
+	sll $a0,$a0,2 # scale x1 value to bytes (4 bytes per pixel)
+	sll $a1,$a1,2 # scale x2 value to bytes (4 bytes per pixel)
+	sll $a2,$a2,8 # scale y1 value to bytes (64*4 bytes per display row)
+	sll $a3,$a3,8 # scale y2 value to bytes (64*4 bytes per display row)
+	
+	addu $a2,$a2,$t1
+	addu $a2,$a2,$a0 # $a2 = first row starting address
+	
+	addu $a3,$a3,$t1
+	addu $a3,$a3,$a0 # $a3 = one row past bottom left row address
+	
+	li $t4,0x100 # offset per display row in bytes. 0x100 = 256 = 64*4
+	
+	# row counter (r) = 0
+	move $t9,$zero
+	
+triangleYloop:
+# edgeOffset = ((height-1-r) * (width-1)) / (2*(height-1))
+#
+# top row: large offset; narrow row
+# bottom row: offset = 0; full width
+
+	addiu $t5,$t8,-1 # $t5 = height - 1
+	beq $t5,$zero,triangleOneRow # if height == 1, skip rest of calculations to avoid division by zero
+	
+	subu $t6,$t5,$t9 # $t6 = height - 1 - r
+	addiu $t2,$t7,-1 # $t2 = width - 1
+	
+	mul $t6,$t6,$t2 # numerator
+	
+	sll $t2,$t5,1 # denominator = 2*(height-1)
+	div $t6,$t6,$t2 # $t6 = offset in pixels
+	
+	j triangleOffsetDone
+	
+	triangleOneRow:
+	move $t6,$zero
+	
+	triangleOffsetDone:
+	
+	# convert offset from pixels to bytes
+	sll $t6,$t6,2
+
+# current row starting address:
+# rowStart = y1 + r*rowSize
+# currentLeft  = rowStart + offset
+# currentRight = rowStart + widthInBytes - offset
+
+	mul $t3,$t9,$t4 # $t3 = r * offset per display row in bytes
+
+	addu  $t2,$a2,$t3 # $t2 = rowStart
+
+	addu  $t3,$t2,$t6 # $t3 = current row starting address
+	
+	subu  $t5,$a1,$a0 # $t5 = width in bytes
+	addu  $t2,$t2,$t5 # $t2 = rowStart + widthInBytes
+	subu  $t2,$t2,$t6 # $t2 = current row ending address 
+	
+triangleXloop:
+	sw $t0,($t3) # paint this pixel
+	addiu $t3,$t3,4 # increment byte address
+	
+	bne $t3,$t2,triangleXloop # keep going if not past the right edge of the triangle
+	
+	# advance one row
+	addiu $t9,$t9,1
+	blt $t9, $t8, triangleYloop # keep going if row counter is less than the height of the triangle
+	
+# return from the triangle procedure
+triangleReturn:
+	jr $ra
+	
+# ---------------------------------------------------0
+# procedure: upside down triangle
+# $a0 is x1 (i.e., left edge; must be within the display)
+# $a1 is width (must be nonnegative and within the display)
+# $a2 is y1 (i.e., top edge, increasing down; must be within the display)
+# $a3 is height (must be nonnegative and within the display)
+# $s0 is color (contents stored in $t0)
+# currently does not have gradient active
+# ---------------------------------------------------
+UDtriangle:
+	
+	beq $a1,$zero,UDtriangleReturn # zero width: draw nothing
+	beq $a3,$zero,UDtriangleReturn # zero height: draw nothing
+	
+	move $t7,$a1 # original width
+	move $t8,$a3 # original height
+	
+	move $t0,$s0 # color: from $s0
+	
+	la $t1,imageBuffer
+	add $a1,$a1,$a0 # x2=width+x1
+	add $a3,$a3,$a2 # y2=height+y1; will start from bottom row and draw to top
+	sll $a0,$a0,2 # scale x1 value to bytes (4 bytes per pixel)
+	sll $a1,$a1,2 # scale x2 value to bytes (4 bytes per pixel)
+	sll $a2,$a2,8 # scale y1 value to bytes (64*4 bytes per display row)
+	sll $a3,$a3,8 # scale y2 value to bytes (64*4 bytes per display row)
+	
+	addu $a2,$a2,$t1
+	addu $a2,$a2,$a0 # $a2 = first row starting address
+	
+	addu $a3,$a3,$t1
+	addu $a3,$a3,$a0 # $a3 = one row past bottom left row address
+	
+	li $t4,0x100 # offset per display row in bytes. 0x100 = 256 = 64*4
+	
+	# row counter (r) = 0
+	move $t9,$zero
+	
+UDtriangleYloop:
+# edgeOffset = r(width-1) / (2*(height-1))
+#
+# top row: offset = 0; full width
+# bottom row: large offset; narrow row
+
+	addiu $t5,$t8,-1 # $t5 = height - 1
+	beq $t5,$zero,UDtriangleOneRow # if height == 1, skip rest of calculations to avoid division by zero
+	
+	addiu $t2,$t7,-1 # $t2 = width - 1
+	
+	mul $t6,$t9,$t2 # numerator
+	
+	sll $t2,$t5,1 # denominator = 2*(height-1)
+	div $t6,$t6,$t2 # $t6 = offset in pixels
+	
+	j UDtriangleOffsetDone
+	
+	UDtriangleOneRow:
+	move $t6,$zero
+	
+	UDtriangleOffsetDone:
+	
+	# convert offset from pixels to bytes
+	sll $t6,$t6,2
+
+# current row starting address:
+# rowStart = y1 + r*rowSize
+# currentLeft  = rowStart + offset
+# currentRight = rowStart + widthInBytes - offset
+
+	mul $t3,$t9,$t4 # $t3 = r * offset per display row in bytes
+
+	addu  $t2,$a2,$t3 # $t2 = rowStart
+
+	addu  $t3,$t2,$t6 # $t3 = current row starting address
+	
+	subu  $t5,$a1,$a0 # $t5 = width in bytes
+	addu  $t2,$t2,$t5 # $t2 = rowStart + widthInBytes
+	subu  $t2,$t2,$t6 # $t2 = current row ending address 
+	
+UDtriangleXloop:
+	sw $t0,($t3) # paint this pixel
+	addiu $t3,$t3,4 # increment byte address
+	
+	bne $t3,$t2,UDtriangleXloop # keep going if not past the right edge of the triangle
+	
+	# advance one row
+	addiu $t9,$t9,1
+	blt $t9, $t8, UDtriangleYloop # keep going if row counter is less than the height of the triangle
+	
+# return from the UStriangle procedure
+UDtriangleReturn:
+	jr $ra
+	
+# ---------------------------------------------------
+# procedure: circle
+# $a0 is x (i.e., center of circle in x; must be within the display)
+# $a1 is y (i.e., center of circle in y, must be within the display)
+# $a2 is radius (must be nonnegative and within the display)
+# $s0 is color (contents stored in $t0)
+# currently does not have gradient active
+# based on (x-h)^2 + (y-k)^2 <= r^2
+# ---------------------------------------------------
+circle:
+
+	addi $sp,$sp,-4 # make room for 1 register
+	sw $s1, 0($sp) # save $s1 on stack; needed extra register
+	
+	beq $a2,$zero,circleReturn # zero radius: draw nothing
+	
+	mul $t7,$a2,$a2 # radius squared
+	
+	move $t0,$s0 # color: from $s0
+	
+	subu $t2, $a0, $a2 # x1 = x - radius
+	addu $t3, $a0, $a2 # x2 = x + radius
+	subu $t4, $a1, $a2 # y1 = y - radius
+	addu $t5, $a1, $a2 # y2 = y + radius
+	
+	la $t1,imageBuffer
+	sll $a0,$a0,2 # scale x value to bytes (4 bytes per pixel)
+	sll $a1,$a1,8 # scale y value to bytes (64*4 bytes per display row)
+	sll $t2,$t2,2 # scale x1 value to bytes
+	sll $t3,$t3,2 # scale x2 value to bytes
+	sll $t4,$t4,8 # scale y1 value to bytes
+	sll $t5,$t5,8 # scale y2 value to bytes
+	
+	addu $t6,$a0,$a1 # $t6 = x + y (center)
+	addu $t6,$t6,$t1 # $t6 = center starting address
+	
+	addu $t8,$t1,$t4
+	addu $t8,$t8,$t2 # $t8 = imageBuffer + y1 + x1; top left of bounding square
+	addu $t9,$t1,$t5 
+	addu $t9,$t9,$t2 # $t9 = imageBuffer + y2 + x1; bottom left of bounding square
+	
+	li $t4,0x100 # offset per display row in bytes. 0x100 = 256 = 64*4
+	subu $a3,$t3,$t2 # $a3 = width
+	
+circleYloop:
+	move $t3,$t8 # $t3 = current row starting address
+	addu $t5,$t8,$a3 # $t5 = current row ending address
+	
+circleXloop:
+	# Calculate (x-h)^3
+	subu $s1,$t3,$t8 # $s1 = current pixel starting address - current row starting address
+	srl $s1,$s1,2 # $s1 /= 4; unscale $s1 for calculation
+	subu $s1,$s1,$a2 # $s1 = x - h
+	mul $s1,$s1,$s1 # $s1 = (x-h)^2
+	
+	# Calculate (y-k)^2
+	subu $t2,$t8,$t9 # $t2 = current row starting address - bottom left row starting address 
+	div $t2,$t2,$t4 # $t2 /= 256; unscale $t2 for calculation
+	addu $t2,$t2,$a2 # $t2 = y - k
+	mul $t2,$t2,$t2 # $t2 = (y-k)^2
+	
+	addu $s1,$s1,$t2 # $s1 = (x-h)^2 + (y-k)^2
+	
+	bgt $s1,$t7,circleSkipDraw # do not draw pixel if $s1 > r^2
+	
+	sw $t0,($t3) # draw this pixel
+	
+	circleSkipDraw:
+	addiu $t3,$t3,4 # increment byte address
+	bleu $t3,$t5,circleXloop # keep going if $t3 is less than or equal to (y + radius)
+	
+	# advance one row
+	addu $t8, $t8, $t4
+	bleu $t8, $t9, circleYloop # keep going if $t8 is less than or equal to bottom row address
+	
+# return from the circle procedure
+circleReturn:
+	lw $s1, 0($sp) # restore $s1
+	addi $sp,$sp,4 # pop back stasck pointer
+	jr $ra
