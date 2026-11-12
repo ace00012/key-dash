@@ -1,6 +1,6 @@
-# =========================================================
+#Ella Cape
 #512x256, unit 8x8 (64 x 32 grid), base 0x10040000 (heap)
-#
+
 # HOW TO USE FROM THE MAIN GAME LOOP:
 #
 #   Every frame, after the key has moved:
@@ -24,7 +24,7 @@
 #   1. keyhole flashes green
 #   2. shackle pops up
 #   3. shackle pops up and the right leg disconnects
-#   then it stays in the final OPEN pose.
+#   then it stays OPEN.
 #
 # Lock layout (5 wide x 5 tall), lockX/lockY = top-left of the BODY:
 #       .###.     <- shackle top   (lockY - 2)
