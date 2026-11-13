@@ -1,0 +1,176 @@
+###############################################################
+# Bitmap Display: unit 8 x 8, display 512 x 256, base 0x10008000 ($gp)
+#
+# HOW TO USE:
+#   $a0 = x   (left edge)
+#   $a1 = h   (height above ground, 0 = sitting on ground)
+#   $a2 = 1 to draw, 0 to erase
+#   jal saw
+#
+# Hitbox: x .. x+4, y from GROUND_Y-5-h to GROUND_Y-1-h
+###############################################################
+
+.eqv DISPLAY_BASE 0x10008000
+.eqv SCREEN_W     64          # 512 / 8
+.eqv GROUND_Y     28          # row where the ground starts
+.eqv BG           0x00000000  # background (black)
+.eqv S            0x00C0C0C0  # silver
+.eqv R            0x00E02020  # red
+.eqv Y            0x00FFD000  # yellow
+
+.data
+saw_sprite:          # 5 x 5, 0 = empty
+    
+    .word S,0,0,0,S,			#can change its height and look pretty easily
+    .word 0,R,0,R,0,
+    .word 0,0,Y,0,0,
+    .word 0,R,0,R,0,
+    .word S,0,0,0,S,
+    
+
+.text
+
+
+###############################################################
+#This Straight from AI just making sure obstacels loook fine while moving
+#
+#
+#
+# DEMO - delete this part when merging
+#
+# HOW MOVEMENT WORKS (one "frame" of the loop):
+#   1. DRAW  every saw at its current x
+#   2. WAIT  a little so your eyes can see it
+#   3. ERASE every saw at that same x (paint it background color)
+#   4. x = x - 1   (shift one unit to the left)
+#   5. go back to step 1
+# Draw -> erase -> shift, over and over, looks like sliding left.
+#
+# HOW MORE THAN ONE SAW WORKS:
+#   $s0 is ONE shared x position for the whole group.
+#   Each saw is just another "jal saw" call using $s0 plus an
+#   offset (+0, +20, ...). Because they all use $s0, they all
+#   move together when $s0 changes.
+#   To add a 3rd saw: copy a draw block AND its matching erase
+#   block, then change the offset (e.g. +40) and the height.
+###############################################################
+main:
+    # ---- draw the ground line once (it never moves) ----
+    li   $t0, GROUND_Y
+    li   $t1, SCREEN_W
+    mul  $t0, $t0, $t1
+    sll  $t0, $t0, 2
+    li   $t2, DISPLAY_BASE
+    add  $t0, $t0, $t2
+    li   $t3, 0x0040A0FF       # blue ground
+ground_loop:
+    sw   $t3, 0($t0)
+    addi $t0, $t0, 4
+    addi $t1, $t1, -1
+    bnez $t1, ground_loop
+
+    # $s0 = x of the saw group. 64 = right edge of the screen,
+    # so the saws start just off-screen and slide in.
+    # ($s0 is used because "saw" never touches $s registers,
+    #  so this value survives every jal saw.)
+    li   $s0, 64
+
+demo_loop:
+    # ================= STEP 1: DRAW =================
+    # Saw #1: at x = $s0, on the ground (h = 0)
+    move $a0, $s0              # x
+    li   $a1, 0                # h = 0 -> on the ground
+    li   $a2, 1                # 1 = draw
+    jal  saw
+
+    # Saw #2: 20 units to the RIGHT of saw #1, floating 8 up
+    addi $a0, $s0, 20          # x = $s0 + 20  (spacing between saws)
+    li   $a1, 8                # h = 8 -> floats 8 units above ground
+    li   $a2, 1                # 1 = draw
+    jal  saw
+
+    # ================= STEP 2: WAIT =================
+    # Pause so the frame is visible. Bigger number = slower saws.
+    li   $v0, 32               # syscall 32 = sleep
+    li   $a0, 80               # 80 milliseconds
+    syscall
+
+    # ================= STEP 3: ERASE =================
+    # Same x and h as the draw step, but $a2 = 0 paints over
+    # them with BG. Every saw you draw must be erased here, or
+    # it leaves a trail behind it.
+    move $a0, $s0              # erase saw #1
+    li   $a1, 0
+    li   $a2, 0                # 0 = erase
+    jal  saw
+
+    addi $a0, $s0, 20          # erase saw #2
+    li   $a1, 8
+    li   $a2, 0                # 0 = erase
+    jal  saw
+
+    # ================= STEP 4: MOVE =================
+    # THIS is the line that makes them move: shift the group left.
+    # -1 = 1 unit per frame. Use -2 for twice as fast.
+    addi $s0, $s0, -1
+
+    # ================= STEP 5: REPEAT =================
+    # Keep looping until the LAST saw is fully off the left side.
+    # Saw #2 is 20 units right and 7 wide, so stop once $s0 < -27.
+    li   $t0, -30
+    bgt  $s0, $t0, demo_loop   # still visible? next frame
+
+    # All saws are gone, so reset to the right edge and go again.
+    li   $s0, 64
+    j    demo_loop
+
+###############################################################
+# saw(x, h, drawOrErase)
+# Draws (or erases) ONE saw. It does not move anything itself;
+# the caller moves it by changing x between calls.
+###############################################################
+saw:
+    li   $t0, GROUND_Y
+    addi $t0, $t0, -5
+    sub  $t0, $t0, $a1         # $t0 = top row of the saw
+    la   $t1, saw_sprite       # $t1 = pointer into the grid
+    li   $t2, 0                # row = 0
+
+saw_row:
+    li   $t9, 5
+    beq  $t2, $t9, saw_done	# if row == 7, all rows done can leave
+    li   $t3, 0                # col = 0, at satrt of each row
+
+saw_col:
+    li   $t9, 5
+    beq  $t3, $t9, saw_next_row		#if column == 7, all columns done
+
+    lw   $t4, 0($t1)           # color = the word $t1 points at
+    addi $t1, $t1, 4		#move $t1 to next sqaure
+    beqz $t4, saw_skip         # 0 = empty, skip
+    bnez $a2, saw_keep         # drawing? keep color for the saw
+    li   $t4, BG               # erasing? use background and erase the color
+saw_keep:
+    add  $t5, $a0, $t3         # screen x = x + col
+    bltz $t5, saw_skip         # x < 0, so its off left edge, so skip
+    li   $t9, SCREEN_W
+    bge  $t5, $t9, saw_skip    # , x >= 64, so its off right edge, so skip
+
+    add  $t6, $t0, $t2         # screen y = top + row
+    mul  $t7, $t6, $t9         # address = BASE + (y*W + x)*4
+    add  $t7, $t7, $t5
+    sll  $t7, $t7, 2
+    li   $t8, DISPLAY_BASE
+    add  $t7, $t7, $t8
+    sw   $t4, 0($t7)		#write the color there, a swaure appears thats needed
+
+saw_skip:
+    addi $t3, $t3, 1		#col++
+    j    saw_col		#back to top of column loop
+
+saw_next_row:	
+    addi $t2, $t2, 1		#row++
+    j    saw_row		#back to top of row loop
+
+saw_done:
+    jr   $ra			#go back to whatever called jal saw
