@@ -1,3 +1,4 @@
+# Marcel Burque
 # Important: do not put any other data before the frameBuffer
 # Also: the Bitmap Display tool must be connected to MARS and set to
 #   display width in pixels: 512
@@ -19,6 +20,8 @@ white: .word 0x00FFFFFF
 black: .word 0x00000000
 gray: .word 0x00999999 
 grey: .word 0x00999999 # account for both spellings 
+lightgray: .word 0x00CCCCCC 
+lightgrey: .word 0x00CCCCCC # account for both spellings 
 
 .word 
 .text
@@ -30,25 +33,21 @@ main:
 	li $a0,5
 	li $a1,5
 	li $a2,5
-	li $a3,4
+	li $a3,5
 	lw $s0, magenta
 	# invoke the procedure:  
 	jal triangle
 	
-	# Square
+	# Square; reuses $a1 and $a3 from previous call
 	li $a0, 11
-	li $a1, 5
 	li $a2, 11
-	li $a3, 5
 	lw $s0, grey
 	# invoke the procedure:
 	jal rectangle
 	.
 	# Upside down triangle
 	li $a0, 17
-	li $a1, 5
 	li $a2, 17
-	li $a3, 5
 	lw $s0, purple
 	# invoke the procedure: 
 	jal UDtriangle
@@ -62,33 +61,9 @@ main:
 	jal circle
 	
 	# Lock
-	li $s0, 0x00CCCCCC
-	
 	li $a0, 45
-	li $a1, 11
-	li $a2, 5
-	li $a3, 16
-	jal rectangle
-	
-	lw $s0, gray
-	
-	li $a0, 47
 	li $a1, 7
-	li $a2, 7
-	li $a3, 5
-	jal rectangle
-	
-	li $a0, 48
-	li $a1, 5
-	li $a2, 6
-	li $a3, 12
-	jal rectangle
-	
-	li $a0, 46
-	li $a1, 9
-	li $a2, 12
-	li $a3, 8
-	jal triangle
+	jal lock
 
 	# Exit after returning
 	li $v0,10
@@ -102,6 +77,12 @@ main:
 # $s0 is color (contents stored in $t0)
 # ---------------------------------------------------
 rectangle:
+	addi $sp,$sp,-16 # make room for 4 registers
+	sw $a3, 12($sp) # save argument registers
+	sw $a2, 8($sp) 
+	sw $a1, 4($sp) 
+	sw $a0, 0($sp) 
+	
 
 	beq $a1,$zero,rectangleReturn # zero width: draw nothing
 	beq $a3,$zero,rectangleReturn # zero height: draw nothing
@@ -150,6 +131,11 @@ rectangleXloop:
 	
 # return from the rectangle procedure
 rectangleReturn:
+	lw $a0, 0($sp) # restore registers
+	lw $a1, 4($sp)
+	lw $a2, 8($sp)
+	lw $a3, 12($sp)
+	addi $sp,$sp,16 # pop back 4 stack pointers
 	jr $ra
 	
 # ---------------------------------------------------
@@ -162,6 +148,11 @@ rectangleReturn:
 # currently does not have gradient active
 # ---------------------------------------------------
 triangle:
+	addi $sp,$sp,-16 # make room for 4 registers
+	sw $a3, 12($sp) # save argument registers
+	sw $a2, 8($sp) 
+	sw $a1, 4($sp) 
+	sw $a0, 0($sp)
 	
 	beq $a1,$zero,triangleReturn # zero width: draw nothing
 	beq $a3,$zero,triangleReturn # zero height: draw nothing
@@ -244,6 +235,11 @@ triangleXloop:
 	
 # return from the triangle procedure
 triangleReturn:
+	lw $a0, 0($sp) # restore registers
+	lw $a1, 4($sp)
+	lw $a2, 8($sp)
+	lw $a3, 12($sp)
+	addi $sp,$sp,16 # pop back 4 stack pointers
 	jr $ra
 	
 # ---------------------------------------------------0
@@ -256,6 +252,11 @@ triangleReturn:
 # currently does not have gradient active
 # ---------------------------------------------------
 UDtriangle:
+	addi $sp,$sp,-16 # make room for 4 registers
+	sw $a3, 12($sp) # save argument registers
+	sw $a2, 8($sp) 
+	sw $a1, 4($sp) 
+	sw $a0, 0($sp)
 	
 	beq $a1,$zero,UDtriangleReturn # zero width: draw nothing
 	beq $a3,$zero,UDtriangleReturn # zero height: draw nothing
@@ -337,6 +338,11 @@ UDtriangleXloop:
 	
 # return from the UStriangle procedure
 UDtriangleReturn:
+	lw $a0, 0($sp) # restore registers
+	lw $a1, 4($sp)
+	lw $a2, 8($sp)
+	lw $a3, 12($sp)
+	addi $sp,$sp,16 # pop back 4 stack pointers
 	jr $ra
 	
 # ---------------------------------------------------
@@ -350,8 +356,12 @@ UDtriangleReturn:
 # ---------------------------------------------------
 circle:
 
-	addi $sp,$sp,-4 # make room for 1 register
-	sw $s1, 0($sp) # save $s1 on stack; needed extra register
+	addi $sp,$sp,-20 # make room for 5 registers
+	sw $s1, 16($sp) # save $s1 on stack; needed extra register
+	sw $a3, 12($sp) # save argument registers
+	sw $a2, 8($sp) 
+	sw $a1, 4($sp) 
+	sw $a0, 0($sp)
 	
 	beq $a2,$zero,circleReturn # zero radius: draw nothing
 	
@@ -416,6 +426,75 @@ circleXloop:
 	
 # return from the circle procedure
 circleReturn:
-	lw $s1, 0($sp) # restore $s1
-	addi $sp,$sp,4 # pop back stasck pointer
+	lw $a0, 0($sp) # restore registers
+	lw $a1, 4($sp)
+	lw $a2, 8($sp)
+	lw $a3, 12($sp)
+	lw $s1, 16($sp) # restore $s1
+	addi $sp,$sp,20 # pop back 5 stack pointers
+	jr $ra
+
+# ---------------------------------------------------
+# procedure: lock
+# $a0 is x1 (i.e., left of outer part of lock)
+# $a1 is y1 (i.e., top of outer part of lock
+# lock height and width is set
+# ---------------------------------------------------
+lock:
+	addi $sp,$sp,-16 # make room for 4 registers
+	sw $a3, 12($sp) # save argument registers
+	sw $a2, 8($sp) 
+	sw $a1, 4($sp) 
+	sw $a0, 0($sp)
+	
+	move $a2, $a1 # $a2 is y1 in rectangle and triangle procedures
+	
+	# Lock
+	lw $s0, lightgray # outer part of lock
+	
+	#li $a0, 
+	li $a1, 11
+	#li $a2
+	li $a3, 11
+	jal rectangle # background of lock
+	
+	addi $a0, $a0, 1
+	li $a1, 1
+	addi $a2, $a2, -4
+	li $a3, 4
+	jal rectangle # left shackle
+	
+	addi $a0, $a0, 8
+	jal rectangle # right shackle
+	
+	addi $a0, $a0, -7
+	li $a1, 7
+	li $a3, 1
+	jal rectangle # connect shackles
+	
+	lw $s0, gray # inner part of lock
+	
+	addi $a0, $a0, 1
+	li $a1, 5
+	addi $a2, $a2, 6
+	li $a3, 3
+	jal rectangle # side rectangle; top part of lock
+	
+	addi $a0, $a0, 1
+	li $a1, 3
+	addi $a2, $a2, -1
+	li $a3, 6
+	jal rectangle # lock body; extends to top and bottom
+	
+	addi $a0, $a0, -2
+	li $a1, 7
+	addi $a2, $a2, 4
+	li $a3, 5
+	jal triangle # bottom part of lock
+	
+	lw $a0, 0($sp) # restore registers
+	lw $a1, 4($sp)
+	lw $a2, 8($sp)
+	lw $a3, 12($sp)
+	addi $sp,$sp,16 # pop back 4 stack pointers
 	jr $ra
