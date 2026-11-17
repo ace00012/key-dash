@@ -4,9 +4,9 @@
 #   display width in pixels: 512
 #   display height in pixels: 256
 #   base address for display: 0x10010000 (static data) (this is the default starting address of the .data segment)
-.data
+.data 0x10008000
 imageBuffer: .space 0x2000 # allocate space for 64 x 32 x 4 (each pixel is stored with a word)
-
+move $gp, imageBuffer
 # colors
 red: .word 0x00FF0000
 orange: .word 0x00FF9900
@@ -27,31 +27,28 @@ lightgrey: .word 0x00CCCCCC # account for both spellings
 .text
 .globl main
 main:
-	# Triangle; left x-coordinate x1 is 200, width is 25
-	# top y-coordinate y1 is 100, height is 50. Coordinate system starts with (0,0)
-	# color is given in $s0
-	li $a0,5
+	
+	li $a0,60
 	li $a1,5
 	li $a2,5
 	li $a3,5
 	lw $s0, magenta
-	# invoke the procedure:  
 	jal triangle
 	
 	# Square; reuses $a1 and $a3 from previous call
-	li $a0, 11
+	li $a0, -2
 	li $a2, 11
 	lw $s0, grey
 	# invoke the procedure:
 	jal rectangle
 	.
 	# Upside down triangle
-	li $a0, 17
+	li $a0, 61
 	li $a2, 17
 	lw $s0, purple
 	# invoke the procedure: 
 	jal UDtriangle
-	
+	#
 	# Circle
 	li $a0, 24
 	li $a1, 24
@@ -61,9 +58,9 @@ main:
 	jal circle
 	
 	# Lock
-	li $a0, 45
-	li $a1, 7
-	jal lock
+	#li $a0, 45
+	#li $a1, 7
+	#jal lock
 
 	# Exit after returning
 	li $v0,10
@@ -74,7 +71,7 @@ main:
 # $a1 is width (must be nonnegative and within the display)
 # $a2 is y1 (i.e., top edge, increasing down; must be within the display)
 # $a3 is height (must be nonnegative and within the display)
-# $s0 is color (contents stored in $t0)
+# $s0 is color
 # ---------------------------------------------------
 rectangle:
 	addi $sp,$sp,-16 # make room for 4 registers
@@ -83,14 +80,11 @@ rectangle:
 	sw $a1, 4($sp) 
 	sw $a0, 0($sp) 
 	
-
+	bge $a0, 64, rectangleReturn # if x1 >= 64, shape is offscreen; draw nothing
 	beq $a1,$zero,rectangleReturn # zero width: draw nothing
 	beq $a3,$zero,rectangleReturn # zero height: draw nothing
 
-	move $t0,$s0 # color: from $s0
-	# currently disabled grasdient to focus on correct function of procedure
-	li $t5,0x00000000 # color shift between rows; 
-	li $t6,-0x00000000 # color shift between columns; 
+	move $t5,$a0 # $t5 saves original x1
 	
 	la $t1,imageBuffer
 	add $a1,$a1,$a0 # x2=width+x1
@@ -112,14 +106,18 @@ rectangle:
 rectangleYloop:
 	
 	move $t3, $a2 # pointer to current pixel to start X loops; start at top-left corner
-	# li $t0, 0x00FFFFFF # reset color
-	# addu $t0, $t0, $t5 # shift color gradient to start new row
-	# addiu $t5, $t5, 0x00000200 # slightly alter color shift for next row
+	move $t6, $t5 # restore x value
 	
 rectangleXloop:
-	sw $t0,($t3) # paint this pixel
+	
+	blt $t6, $zero, skipRectanglePixel # if x < 0, do not draw the pixel
+	bge $t6, 64, skipRectanglePixel # if x >= 64, do not draw the pixel
+
+	sw $s0,($t3) # paint this pixel	
+	
+skipRectanglePixel:
 	addiu $t3,$t3,4 # increment byte address
-	#addu $t0, $t0, $t6 # shift color in current row
+	addiu $t6,$t6,1 # increment x
 	bne $t3,$t2,rectangleXloop # keep going if not past the right edge of the rectangle
 	
 	# continue Y loop for each row
@@ -144,8 +142,7 @@ rectangleReturn:
 # $a1 is width (must be nonnegative and within the display)
 # $a2 is y1 (i.e., top edge, increasing down; must be within the display)
 # $a3 is height (must be nonnegative and within the display)
-# $s0 is color (contents stored in $t0)
-# currently does not have gradient active
+# $s0 is color
 # ---------------------------------------------------
 triangle:
 	addi $sp,$sp,-16 # make room for 4 registers
@@ -154,13 +151,12 @@ triangle:
 	sw $a1, 4($sp) 
 	sw $a0, 0($sp)
 	
+	bge $a0, 64, triangleReturn # if x1 >= 64, shape is offscreen; draw nothing
 	beq $a1,$zero,triangleReturn # zero width: draw nothing
 	beq $a3,$zero,triangleReturn # zero height: draw nothing
 	
 	move $t7,$a1 # original width
 	move $t8,$a3 # original height
-	
-	move $t0,$s0 # color: from $s0
 	
 	la $t1,imageBuffer
 	add $a1,$a1,$a0 # x2=width+x1
@@ -205,6 +201,8 @@ triangleYloop:
 	
 	triangleOffsetDone:
 	
+	srl $t0, $a0, 2 # left edge x
+	addu $t0, $t0, $t6 # current x
 	# convert offset from pixels to bytes
 	sll $t6,$t6,2
 
@@ -224,8 +222,16 @@ triangleYloop:
 	subu  $t2,$t2,$t6 # $t2 = current row ending address 
 	
 triangleXloop:
-	sw $t0,($t3) # paint this pixel
+
+	blt $t0,$zero,skipTrianglePixel # if x < 0, do not draw the pixel
+	bge $t0,64,skipTrianglePixel # if x >= 64, do not draw the pixel
+	
+	sw $s0,($t3) # paint this pixel
+	
+skipTrianglePixel:
+
 	addiu $t3,$t3,4 # increment byte address
+	addiu $t0,$t0,1 # increment x
 	
 	bne $t3,$t2,triangleXloop # keep going if not past the right edge of the triangle
 	
@@ -248,8 +254,7 @@ triangleReturn:
 # $a1 is width (must be nonnegative and within the display)
 # $a2 is y1 (i.e., top edge, increasing down; must be within the display)
 # $a3 is height (must be nonnegative and within the display)
-# $s0 is color (contents stored in $t0)
-# currently does not have gradient active
+# $s0 is color
 # ---------------------------------------------------
 UDtriangle:
 	addi $sp,$sp,-16 # make room for 4 registers
@@ -258,13 +263,12 @@ UDtriangle:
 	sw $a1, 4($sp) 
 	sw $a0, 0($sp)
 	
+	bge $a0, 64, UDtriangleReturn # if x1 >= 64, shape is offscreen; draw nothing
 	beq $a1,$zero,UDtriangleReturn # zero width: draw nothing
 	beq $a3,$zero,UDtriangleReturn # zero height: draw nothing
 	
 	move $t7,$a1 # original width
 	move $t8,$a3 # original height
-	
-	move $t0,$s0 # color: from $s0
 	
 	la $t1,imageBuffer
 	add $a1,$a1,$a0 # x2=width+x1
@@ -308,6 +312,8 @@ UDtriangleYloop:
 	
 	UDtriangleOffsetDone:
 	
+	srl $t0, $a0, 2 # left edge x
+	addu $t0, $t0, $t6 # current x
 	# convert offset from pixels to bytes
 	sll $t6,$t6,2
 
@@ -327,8 +333,16 @@ UDtriangleYloop:
 	subu  $t2,$t2,$t6 # $t2 = current row ending address 
 	
 UDtriangleXloop:
-	sw $t0,($t3) # paint this pixel
+
+	blt $t0,$zero,skipUDTrianglePixel # if x < 0, do not draw the pixel
+	bge $t0,64,skipUDTrianglePixel # if x >= 64, do not draw the pixel
+	
+	sw $s0,($t3) # paint this pixel
+	
+skipUDTrianglePixel:
+	
 	addiu $t3,$t3,4 # increment byte address
+	addiu $t0,$t0,1 # increment x
 	
 	bne $t3,$t2,UDtriangleXloop # keep going if not past the right edge of the triangle
 	
@@ -350,7 +364,7 @@ UDtriangleReturn:
 # $a0 is x (i.e., center of circle in x; must be within the display)
 # $a1 is y (i.e., center of circle in y, must be within the display)
 # $a2 is radius (must be nonnegative and within the display)
-# $s0 is color (contents stored in $t0)
+# $s0 is color
 # currently does not have gradient active
 # based on (x-h)^2 + (y-k)^2 <= r^2
 # ---------------------------------------------------
@@ -366,8 +380,6 @@ circle:
 	beq $a2,$zero,circleReturn # zero radius: draw nothing
 	
 	mul $t7,$a2,$a2 # radius squared
-	
-	move $t0,$s0 # color: from $s0
 	
 	subu $t2, $a0, $a2 # x1 = x - radius
 	addu $t3, $a0, $a2 # x2 = x + radius
@@ -414,7 +426,7 @@ circleXloop:
 	
 	bgt $s1,$t7,circleSkipDraw # do not draw pixel if $s1 > r^2
 	
-	sw $t0,($t3) # draw this pixel
+	sw $s0,($t3) # draw this pixel
 	
 	circleSkipDraw:
 	addiu $t3,$t3,4 # increment byte address
