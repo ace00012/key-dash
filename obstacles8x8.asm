@@ -3,10 +3,9 @@
 # Also: the Bitmap Display tool must be connected to MARS and set to
 #   display width in pixels: 512
 #   display height in pixels: 256
-#   base address for display: 0x10010000 (static data) (this is the default starting address of the .data segment)
+#   base address for display: 0x10008000 ($gp)
 .data 0x10008000
 imageBuffer: .space 0x2000 # allocate space for 64 x 32 x 4 (each pixel is stored with a word)
-move $gp, imageBuffer
 # colors
 red: .word 0x00FF0000
 orange: .word 0x00FF9900
@@ -28,19 +27,35 @@ lightgrey: .word 0x00CCCCCC # account for both spellings
 .globl main
 main:
 	
-	li $a0,60
+	li $a0,64
 	li $a1,5
 	li $a2,5
 	li $a3,5
+	jal rectangle
+
+# example of how to loop
+loop:
 	lw $s0, magenta
-	jal triangle
+	jal rectangle # draw triangle
+	
+	move $t0, $a0 # temp save $a0 
+	li $v0, 32
+	li $a0, 50 
+	syscall # pause system for $a0 milliseconds
+	move $a0, $t0 # restore $a0
+	
+	lw $s0, black
+	jal rectangle # erase triangle
+	
+	addiu $a0, $a0, -1 # move triangle to the left
+	bgt $a0, -5, loop # if $a0 > -4, continue loop
 	
 	# Square; reuses $a1 and $a3 from previous call
-	li $a0, -2
+	li $a0, 2
 	li $a2, 11
 	lw $s0, grey
 	# invoke the procedure:
-	jal rectangle
+	jal triangle
 	.
 	# Upside down triangle
 	li $a0, 61
@@ -155,6 +170,7 @@ triangle:
 	beq $a1,$zero,triangleReturn # zero width: draw nothing
 	beq $a3,$zero,triangleReturn # zero height: draw nothing
 	
+	move $t0,$a0 # $t0 saves original x1
 	move $t7,$a1 # original width
 	move $t8,$a3 # original height
 	
@@ -201,8 +217,8 @@ triangleYloop:
 	
 	triangleOffsetDone:
 	
-	srl $t0, $a0, 2 # left edge x
-	addu $t0, $t0, $t6 # current x
+	srl $t0,$a0,2 # left edge x
+	addu $t0,$t0,$t6 # current x
 	# convert offset from pixels to bytes
 	sll $t6,$t6,2
 
@@ -312,8 +328,8 @@ UDtriangleYloop:
 	
 	UDtriangleOffsetDone:
 	
-	srl $t0, $a0, 2 # left edge x
-	addu $t0, $t0, $t6 # current x
+	srl $t0,$a0,2 # left edge x
+	addu $t0,$t0,$t6 # current x
 	# convert offset from pixels to bytes
 	sll $t6,$t6,2
 
