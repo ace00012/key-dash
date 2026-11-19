@@ -66,9 +66,9 @@ loop:
 	jal UDtriangle
 	#
 	# Circle
-	li $a0, 24
-	li $a1, 24
-	li $a2, 3
+	li $a0, 21
+	li $a1, 3
+	li $a2, 21
 	lw $s0, green
 	# invoke the procedure: 
 	jal circle
@@ -388,9 +388,9 @@ UDtriangleReturn:
 	
 # ---------------------------------------------------
 # procedure: circle
-# $a0 is x (i.e., center of circle in x; must be within the display)
-# $a1 is y (i.e., center of circle in y, must be within the display)
-# $a2 is radius (must be nonnegative and within the display)
+# $a0 is x1 (i.e., left edge of bounding sqaure; must be within the display)
+# $a1 is radius (must be nonnegative and within the display)
+# $a2 is y1 (i.e., top edge of bounding sqaure, increasing down; must be within the display)
 # $s0 is color
 # currently does not have gradient active
 # based on (x-h)^2 + (y-k)^2 <= r^2
@@ -405,28 +405,30 @@ circle:
 	sw $a1, 4($sp) 
 	sw $a0, 0($sp)
 	
-	ble $a2,$zero,circleReturn # zero or negative radius: draw nothing
+	ble $a1,$zero,circleReturn # zero or negative radius: draw nothing
 	
-	mul $t7,$a2,$a2 # radius squared
+	mul $t7,$a1,$a1 # radius squared
 	
-	subu $t2, $a0, $a2 # x1 = x - radius
-	bge $t2, 64, circleReturn # if x1 >=  shape is offscreen, draw nothing
-	addu $t3, $a0, $a2 # x2 = x + radius
+	move $t2, $a0 # $t2 = x - radius
+	bge $t2, 64, circleReturn # if x1 >= 64, shape is offscreen, draw nothing
+	addu $t3, $a0, $a1 # x2 = x
+	addu $t3, $t3, $a1 # x2 = x + radius
 	blt $t3, $zero, circleReturn # if x2 < 0, shape is offscreen, draw nothing
-	subu $t4, $a1, $a2 # y1 = y - radius
-	addu $t5, $a1, $a2 # y2 = y + radius
+	move $t4, $a2 # y1 = y - radius
+	addu $t5, $a2, $a1 # y2 = y
+	addu $t5, $t5, $a1 # y2 = y + radius
 	
 	move $s2, $t2 # $s2 saves original x1
 	
 	la $t1,imageBuffer
 	sll $a0,$a0,2 # scale x value to bytes (4 bytes per pixel)
-	sll $a1,$a1,8 # scale y value to bytes (64*4 bytes per display row)
+	sll $a2,$a2,8 # scale y value to bytes (64*4 bytes per display row)
 	sll $t2,$t2,2 # scale x1 value to bytes
 	sll $t3,$t3,2 # scale x2 value to bytes
 	sll $t4,$t4,8 # scale y1 value to bytes
 	sll $t5,$t5,8 # scale y2 value to bytes
 	
-	addu $t6,$a0,$a1 # $t6 = x + y (center)
+	addu $t6,$a0,$a2 # $t6 = x + y (center)
 	addu $t6,$t6,$t1 # $t6 = center starting address
 	
 	addu $t8,$t1,$t4
@@ -449,13 +451,13 @@ circleXloop:
 	# Calculate (x-h)^2
 	subu $s1,$t3,$t8 # $s1 = current pixel starting address - current row starting address
 	srl $s1,$s1,2 # $s1 /= 4; unscale $s1 for calculation
-	subu $s1,$s1,$a2 # $s1 = x - h
+	subu $s1,$s1,$a1 # $s1 = x - h
 	mul $s1,$s1,$s1 # $s1 = (x-h)^2
 	
 	# Calculate (y-k)^2
 	subu $t2,$t8,$t9 # $t2 = current row starting address - bottom left row starting address 
 	div $t2,$t2,$t4 # $t2 /= 256; unscale $t2 for calculation
-	addu $t2,$t2,$a2 # $t2 = y - k
+	addu $t2,$t2,$a1 # $t2 = y - k
 	mul $t2,$t2,$t2 # $t2 = (y-k)^2
 	
 	addu $s1,$s1,$t2 # $s1 = (x-h)^2 + (y-k)^2
