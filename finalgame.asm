@@ -1665,7 +1665,7 @@ theme_song_audio:
 .text
 .global main
 
-theme_song_audio:
+theme_song_audio_full:
 
 	li $a0, 67	# warm up every instrument silently so doesn't lag
 	li $a1, 1	
