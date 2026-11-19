@@ -1658,7 +1658,14 @@ theme_song_audio:
     jr $ra
 
 # ----- original full theme (endless loop, kept for reference, never called) -----
-theme_song_full:
+# Samantha Brix
+# service 31 and 33 require 4 parameters: pitch ($a0), duration in milliseconds ($a1), instrument ($a2), and volume ($a3)
+.data
+
+.text
+.global main
+
+theme_song_audio:
 
 	li $a0, 67	# warm up every instrument silently so doesn't lag
 	li $a1, 1	
@@ -1998,7 +2005,7 @@ low_done:
 	
 		syscall		# play the note loaded
 	
-		li $v0, 33	# service 33 to play melody note G
+		li $v0, 31	# service 33 to play melody note G
 		li $a0, 67	# Load pitch G, pitch: 67
 		li $a1, 70	# load 200 milliseconds, duration
 		li $a2, 9	# load brass 57 in for instrument
@@ -3023,3 +3030,5 @@ low_done:
 		syscall		# play the note loaded
 		
 		jr $ra
+	
+
