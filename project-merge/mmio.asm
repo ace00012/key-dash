@@ -1,0 +1,340 @@
+.data
+white:		.word 0xffffff
+gold:		.word 0xffdd00
+bg_color:	.word 0xff8800		# orange
+transmitter:	.word 0xffff000c	# transmitter memory address
+bg_sizeX:	.word 64		# width of background in pixels
+bg_sizeY:	.word 29		# height of background in pixels
+obstacles:	.space 120		# memory space for up to 5 obstacles (shape, x position, width, y position, height, color)
+
+
+.text
+.globl game_loop
+
+
+main:
+	j start_screen	# display the start screen
+
+game_loop:
+	la $a0,rectangle
+	li $a1,40
+	li $a2,5
+	li $a3,19
+	li $s0,5
+	lw $s1,white
+	jal add_obstacle
+	
+	li $t0,32	# pos x
+	li $t1,16	# pos y
+	li $t2,0	# vel x
+	li $t3,0	# vel y
+	
+
+
+mmio:
+	subiu $sp,$sp,32
+	sw $t0,0($sp)
+	sw $t1,4($sp)
+	sw $t2,8($sp)
+	sw $t3,12($sp)
+	sw $t4,16($sp)
+	sw $t5,20($sp)
+	sw $t6,24($sp)
+	sw $t7,28($sp)
+	jal input_check
+	#lw $t0,0($sp)
+	lw $t1,4($sp)
+	lw $t2,8($sp)
+	lw $t3,12($sp)
+	lw $t4,16($sp)
+	lw $t5,20($sp)
+	lw $t6,24($sp)
+	lw $t7,28($sp)
+	addiu $sp,$sp,32
+	
+	# add results of input_check to velocity
+	add $t2,$t2,$v0
+	add $t3,$t3,$v1
+	
+	# update position
+	jal update_pos
+	
+	# render background
+	subiu $sp,$sp,16
+	sw $t0,0($sp)
+	sw $t1,4($sp)
+	sw $t2,8($sp)
+	sw $t3,12($sp)
+	jal draw_daytime
+	lw $t0,0($sp)
+	lw $t1,4($sp)
+	lw $t2,8($sp)
+	lw $t3,12($sp)
+	addiu $sp,$sp,16
+	
+	# now render character (must be after background render)
+	move $a0,$t0
+	move $a1,$t1
+	lw $a2,gold
+	
+	subiu $sp,$sp,16
+	sw $t0,0($sp)
+	sw $t1,4($sp)
+	sw $t2,8($sp)
+	sw $t3,12($sp)
+	jal draw_sprite
+	lw $t0,0($sp)
+	lw $t1,4($sp)
+	lw $t2,8($sp)
+	lw $t3,12($sp)
+	addiu $sp,$sp,16
+	
+	# now render obstacles (must be after background render)
+	subiu $sp,$sp,32
+	sw $t0,0($sp)
+	sw $t1,4($sp)
+	sw $t2,8($sp)
+	sw $t3,12($sp)
+	sw $t4,16($sp)
+	sw $t5,20($sp)
+	sw $t6,24($sp)
+	sw $t7,28($sp)
+	jal draw_obstacles
+	lw $t0,0($sp)
+	lw $t1,4($sp)
+	lw $t2,8($sp)
+	lw $t3,12($sp)
+	lw $t4,16($sp)
+	lw $t5,20($sp)
+	lw $t6,24($sp)
+	lw $t7,28($sp)
+	addiu $sp,$sp,32
+	
+	
+	# sleep for a moment
+	li $v0,32
+	li $a0,20
+	syscall
+	
+	# repeat input loop
+	j mmio
+
+
+
+# add obstacle to memory
+# inputs:
+# $a0: shape
+# $a1: x position
+# $a2: width
+# $a3: y position
+# $s0: height
+# $s1: color
+add_obstacle:
+	# iterate through obstacle memory space until empty space found. otherwise, do not add obstacle
+	la $t0,obstacles	# obstacles memory space starting address
+	li $t1,0		# current space. go up to 4
+find_obstacle_space_loop:
+	# $t2 = $t1 * 6
+	move $t2,$t1
+	add $t2,$t2,$t1
+	add $t2,$t2,$t1
+	add $t2,$t2,$t1
+	add $t2,$t2,$t1
+	add $t2,$t2,$t1
+	
+	add $t3,$t0,$t2		# starting memory address of current obstacle space
+	lw $t4,0($t3)		# load shape type. if 0, space is available
+	beqz $t4,find_loop_success
+	addi $t1,$t1,4		# increment space
+	blt $t1,5,find_obstacle_space_loop	# continue looping if not at end
+find_loop_fail:
+	jr $ra			# empty space not found, return without adding obstacle
+find_loop_success:
+	# $t3 = starting memory address of available space
+	sw $a0,0($t3)
+	sw $a1,4($t3)
+	sw $a2,8($t3)
+	sw $a3,12($t3)
+	sw $s0,16($t3)
+	sw $s1,20($t3)
+	jr $ra			# obstacle added to memory, now return
+
+
+
+# draw obstacles
+draw_obstacles:
+	# iterate through obstacle memory space and draw each obstacle in used space.
+	la $t0,obstacles	# obstacles memory space starting address
+	li $t1,0		# current space. go up to 4
+draw_obstacle_space_loop:
+	# $t2 = $t1 * 6
+	move $t2,$t1
+	add $t2,$t2,$t1
+	add $t2,$t2,$t1
+	add $t2,$t2,$t1
+	add $t2,$t2,$t1
+	add $t2,$t2,$t1
+	
+	add $t3,$t0,$t2				# starting memory address of current obstacle space
+	lw $t4,0($t3)				# load shape type. if not 0, space is being used
+	addi $t1,$t1,4				# increment space
+	bnez $t4,draw_loop_success		# draw shape if space is used
+	blt $t1,5,draw_obstacle_space_loop	# continue looping if not at end
+	
+	jr $ra					# all obstacles drawn, return
+draw_loop_success:
+	lw $a0,4($t3)	# x1
+	lw $a1,8($t3)	# width
+	lw $a2,12($t3)	# y1
+	lw $a3,16($t3)	# height
+	lw $s0,20($t3)	# color
+	# parameters loaded, draw shape
+	move $t6,$ra	# save return address
+	subiu $sp,$sp,24
+	sw $t0,0($sp)
+	sw $t1,4($sp)
+	sw $t2,8($sp)
+	sw $t3,12($sp)
+	sw $t4,16($sp)
+	sw $ra,20($sp)
+	la $ra,draw_return
+	jr $t4
+	draw_return:
+	lw $t0,0($sp)
+	lw $t1,4($sp)
+	lw $t2,8($sp)
+	lw $t3,12($sp)
+	lw $t4,16($sp)
+	lw $ra,20($sp)
+	addiu $sp,$sp,24
+	j draw_obstacle_space_loop
+	
+
+
+
+
+
+# returns: $v0 = vel x to be added, $v1 = vel y to be added
+input_check:
+	lw $t5,0xFFFF0004
+	# return if not jumping
+	li $v0,1
+	li $t4,0x77	# lowercase w
+	li $t6,0x61	# lowercase a
+	li $t7,32	# space
+	li $t8,0x64	# lowercase d
+	beq $t5,$t4,input_up
+	beq $t5,$t6,input_A
+	beq $t5,$t7,input_up
+	beq $t5,$t8,input_D
+
+input_none:
+	# no inputs made, pass gravity
+	li $v0,0
+	li $v1,1
+	j input_exit
+
+input_up:
+	bne $t1,28,input_none	# cannot jump if in air
+	
+	# play jump sound
+	move $t8,$ra
+	jal jump_audio
+	move $ra,$t8
+	
+	li $v0,0
+	li $v1,-6
+	j input_exit
+input_A:
+	addi $t0,$t0,-3	# move left
+	li $v0,0
+	li $v1,0
+	j input_exit
+input_D:
+	addi $t0,$t0,3	# move right
+	li $v0,0
+	li $v1,0
+	j input_exit
+
+input_exit:
+	# reset input
+	sw $zero,0xFFFF0004
+	# return
+	jr $ra
+
+
+
+# render character (single pixel @ character position)
+update_char_render:
+	# paint white pixel in character's position
+	move $a0,$t0
+	move $a1,$t1
+	lw $a2,white
+	
+	subiu $sp,$sp,24
+	sw $t0,0($sp)
+	sw $t1,4($sp)
+	sw $t2,8($sp)
+	sw $t3,12($sp)
+	sw $t4,16($sp)
+	sw $ra,20($sp)
+	jal paint_pixel
+	lw $t0,0($sp)
+	lw $t1,4($sp)
+	lw $t2,8($sp)
+	lw $t3,12($sp)
+	lw $t4,16($sp)
+	lw $ra,20($sp)
+	addiu $sp,$sp,24
+	
+	jr $ra
+
+
+# updates position based on velocity. velocity is negated if hitting background border
+update_pos:
+	# calculate potential x & y positions
+	add $t4,$t0,$t2		# $t4 = potential x position
+	add $t5,$t1,$t3		# $t5 = potential y position
+	lw $t6,bg_sizeX
+	lw $t7,bg_sizeY
+	
+	# if x < 0, set position & velocity x to 0
+	blt $t4,0,upb1
+	
+	# if x >= bg_sizeX, set position x to bg_sizeX-1 and velocity x to 0
+	bge $t4,$t6,upb2
+	
+	# else, update position normally
+	move $t0,$t4
+	j update_posY
+
+upb1:
+	li $t0,0
+	li $t2,0
+	j update_posY
+
+upb2:
+	subi $t0,$t6,1	# x position = bg_sizeX - 1
+	li $t2,0
+	j update_posY
+
+update_posY:
+	# if y < 0, set position & velocity y to 0
+	blt $t5,0,upb3
+	
+	# if y > bg_sizeY, set position y to bg_sizeY and velocity y to 0
+	bge $t5,$t7,upb4
+	
+	# else, update position normally
+	move $t1,$t5
+	jr $ra
+
+upb3:
+	li $t1,0
+	li $t3,0
+	jr $ra
+
+upb4:
+	subi $t1,$t7,1
+	li $t3,0
+	jr $ra
