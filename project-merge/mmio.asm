@@ -9,6 +9,16 @@ obstacles:	.space 120		# memory space for up to 5 obstacles (shape, x position, 
 spawn_timer:	.word 0			# number of frames since last obstacle
 spawn_interval:	.word 40		# number of frames between obstacle spawns
 
+playerX:      .word 32
+playerY:      .word 23
+velocityX:    .word 0
+velocityY:    .word 0
+playerWidth:  .word 7
+playerHeight: .word 3
+groundY:      .word 26
+gravity:      .word 1
+jumpForce:    .word -6
+isGrounded:   .word 1
 
 .text
 .globl main, game_loop
@@ -18,116 +28,52 @@ main:
 	j start_screen	# display the start screen
 
 game_loop:
-	la $a0,rectangle
-	li $a1,40
-	li $a2,5
-	li $a3,19
-	li $s0,5
-	lw $s1,white
-	jal add_obstacle
+	#la $a0,rectangle
+	#li $a1,40
+	#li $a2,5
+	#li $a3,19
+	#li $s0,5
+	#lw $s1,white
+	#jal add_obstacle
 	
-	li $t0,32	# pos x
-	li $t1,16	# pos y
-	li $t2,0	# vel x
-	li $t3,0	# vel y
-	
-
+	jal reset_player
+	sw $zero, 0xFFFF0004 # reset input after start screen; prevents player from immediately jumping
 
 mmio:
-	subiu $sp,$sp,32
-	sw $t0,0($sp)
-	sw $t1,4($sp)
-	sw $t2,8($sp)
-	sw $t3,12($sp)
-	sw $t4,16($sp)
-	sw $t5,20($sp)
-	sw $t6,24($sp)
-	sw $t7,28($sp)
+	# Check input
 	jal input_check
-	#lw $t0,0($sp)
-	lw $t1,4($sp)
-	lw $t2,8($sp)
-	lw $t3,12($sp)
-	lw $t4,16($sp)
-	lw $t5,20($sp)
-	lw $t6,24($sp)
-	lw $t7,28($sp)
-	addiu $sp,$sp,32
+	
+	# Load velocities
+	lw $t2,velocityX
+	lw $t3,velocityY
 	
 	# add results of input_check to velocity
 	add $t2,$t2,$v0
 	add $t3,$t3,$v1
 	
+	# Save new velocities
+	sw $t2,velocityX
+	sw $t3,velocityY
+	
 	# update position
 	jal update_pos
 	
 	# update & generate obstacles
-	subiu $sp,$sp,16 
-	sw $t0,0($sp)
-	sw $t1,4($sp)
-	sw $t2,8($sp)
-	sw $t3,12($sp)
-	
 	jal update_obstacles
 	jal generate_obstacles
 	
-	lw $t0,0($sp)
-	lw $t1,4($sp)
-	lw $t2,8($sp)
-	lw $t3,12($sp)
-	addiu $sp,$sp,16
-	
 	# render background
-	subiu $sp,$sp,16
-	sw $t0,0($sp)
-	sw $t1,4($sp)
-	sw $t2,8($sp)
-	sw $t3,12($sp)
 	jal draw_daytime
-	lw $t0,0($sp)
-	lw $t1,4($sp)
-	lw $t2,8($sp)
-	lw $t3,12($sp)
-	addiu $sp,$sp,16
 	
 	# now render character (must be after background render)
-	move $a0,$t0
-	move $a1,$t1
+	lw $a0,playerX
+	lw $a1,playerY
 	lw $a2,gold
 	
-	subiu $sp,$sp,16
-	sw $t0,0($sp)
-	sw $t1,4($sp)
-	sw $t2,8($sp)
-	sw $t3,12($sp)
 	jal draw_sprite
-	lw $t0,0($sp)
-	lw $t1,4($sp)
-	lw $t2,8($sp)
-	lw $t3,12($sp)
-	addiu $sp,$sp,16
 	
 	# now render obstacles (must be after background render)
-	subiu $sp,$sp,32
-	sw $t0,0($sp)
-	sw $t1,4($sp)
-	sw $t2,8($sp)
-	sw $t3,12($sp)
-	sw $t4,16($sp)
-	sw $t5,20($sp)
-	sw $t6,24($sp)
-	sw $t7,28($sp)
 	jal draw_obstacles
-	lw $t0,0($sp)
-	lw $t1,4($sp)
-	lw $t2,8($sp)
-	lw $t3,12($sp)
-	lw $t4,16($sp)
-	lw $t5,20($sp)
-	lw $t6,24($sp)
-	lw $t7,28($sp)
-	addiu $sp,$sp,32
-	
 	
 	# sleep for a moment
 	li $v0,32
@@ -217,7 +163,6 @@ draw_loop_success:
 	addiu $sp,$sp,24
 	j draw_obstacle_space_loop
 
-#------------------------------------------------------------------------
 # update obstacles to move to the left
 update_obstacles:
     la $t0,obstacles
@@ -311,13 +256,15 @@ spawn_setup:
     
 generate_obstacles_return:
     jr $ra
-    #------------------------------------------------------------------------
-
-
 
 # returns: $v0 = vel x to be added, $v1 = vel y to be added
 input_check:
+	lw $t5,0xFFFF0000 # Load receiver control register
+	andi $t5,$t5,0x0001 # Check ready bit 
+	beqz $t5,input_none # if ready bit is 0, no key is pressed
+	
 	lw $t5,0xFFFF0004
+	
 	# return if not jumping
 	li $v0,1
 	li $t4,0x77	# lowercase w
@@ -332,11 +279,13 @@ input_check:
 input_none:
 	# no inputs made, pass gravity
 	li $v0,0
-	li $v1,1
+	lw $v1,gravity
 	j input_exit
 
 input_up:
-	bne $t1,28,input_none	# cannot jump if in air
+	lw $t4,isGrounded
+	beqz $t4,input_none # cannot jump if in air
+	sw $zero,isGrounded # if in air, set isGrounded to 0
 	
 	# play jump sound
 	move $t8,$ra
@@ -344,22 +293,24 @@ input_up:
 	move $ra,$t8
 	
 	li $v0,0
-	li $v1,-6
+	lw $v1,jumpForce
 	j input_exit
 input_A:
-	addi $t0,$t0,-3	# move left
+	lw $t0,playerX
+	subiu $t0,$t0,3 # move left
+	sw $t0,playerX
 	li $v0,0
-	li $v1,0
+	lw $v1,gravity
 	j input_exit
 input_D:
-	addi $t0,$t0,3	# move right
+	lw $t0,playerX
+	addiu $t0,$t0,3 # move right
+	sw $t0,playerX
 	li $v0,0
-	li $v1,0
+	lw $v1,gravity
 	j input_exit
 
 input_exit:
-	# reset input
-	sw $zero,0xFFFF0004
 	# return
 	jr $ra
 
@@ -393,11 +344,21 @@ update_char_render:
 
 # updates position based on velocity. velocity is negated if hitting background border
 update_pos:
+	# Load current player position and velocity
+	lw $t0,playerX
+	lw $t1,playerY
+	lw $t2,velocityX
+	lw $t3,velocityY
+	
 	# calculate potential x & y positions
 	add $t4,$t0,$t2		# $t4 = potential x position
 	add $t5,$t1,$t3		# $t5 = potential y position
 	lw $t6,bg_sizeX
-	lw $t7,bg_sizeY
+	lw $t8,playerWidth
+	subu $t6,$t6,$t8 # maximum x value that player can go right to
+	lw $t7,groundY
+	lw $t8,playerHeight
+	subu $t7,$t7,$t8 # maximum Y value that player can go down to
 	
 	# if x < 0, set position & velocity x to 0
 	blt $t4,0,upb1
@@ -410,32 +371,60 @@ update_pos:
 	j update_posY
 
 upb1:
-	li $t0,0
-	li $t2,0
+	li $t0,0 # Set x position to 0
+	li $t2,0 # Set velocity x to 0
 	j update_posY
 
 upb2:
-	subi $t0,$t6,1	# x position = bg_sizeX - 1
-	li $t2,0
+	move $t0, $t6 # Set x position to maximum x
+	li $t2,0 # Set velocity x to 0
 	j update_posY
 
 update_posY:
 	# if y < 0, set position & velocity y to 0
 	blt $t5,0,upb3
 	
-	# if y > bg_sizeY, set position y to bg_sizeY and velocity y to 0
+	# if y > ground - playerHeight, set position y to ground - playerHeight and velocity y to 0; also set isGrounded to 1
 	bge $t5,$t7,upb4
 	
 	# else, update position normally
 	move $t1,$t5
-	jr $ra
+	j update_pos_return
 
 upb3:
-	li $t1,0
-	li $t3,0
-	jr $ra
+	li $t1,0 # Set Y position to 0
+	li $t3,0 # Set velocity y to 0
+	j update_pos_return
 
 upb4:
-	subi $t1,$t7,1
-	li $t3,0
+	move $t1,$t7 # Set Y position to maximum Y(set player on ground)
+	li $t3,0 # Set velocity y to 0
+	li $t8,1
+    	sw $t8,isGrounded # set isGrounded to 1
+	j update_pos_return
+	
+update_pos_return:
+	sw $t0,playerX
+	sw $t1,playerY
+	sw $t2,velocityX
+	sw $t3,velocityY
 	jr $ra
+
+
+
+reset_player:
+	li $t0,32
+	sw $t0,playerX # resets X position to 32
+	
+	lw $t0,groundY
+	lw $t1,playerHeight
+	subu $t0,$t0,$t1
+	sw $t0,playerY # resets Y position to groundY - playerHeight
+	
+	sw $zero,velocityX # reset velocity x
+	sw $zero,velocityY # reset velocity y
+	li $t0,1
+	sw $t0,isGrounded # set player to be Grounded
+	
+	jr $ra
+	

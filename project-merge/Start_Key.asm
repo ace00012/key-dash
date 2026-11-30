@@ -83,7 +83,7 @@ wait_for_space:
 
 enter_loop:
     move $a0, $s0
-    li $a1, 20
+    li $a1, 23
     li $a2, 0x00FFD700
     jal draw_sprite
 
@@ -91,10 +91,10 @@ enter_loop:
     li $a0, 40
     syscall
 
-    beq $s0, 28, game_loop
+    beq $s0, 32, game_loop
 
     move $a0, $s0
-    li $a1, 20
+    li $a1, 23
     li $a2, 0
     jal draw_sprite
 
