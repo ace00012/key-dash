@@ -3,7 +3,7 @@
     #Unit width: 8 pixels
     #Unit height: 8 pixels
     #Display Width: 512 pixles
-    #Display Height: 216 pixels
+    #Display Height: 256 pixels
     #Base address for display: 0x10008000 ($gp)
 
 
