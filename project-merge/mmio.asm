@@ -7,7 +7,7 @@ bg_sizeX:	.word 64		# width of background in pixels
 bg_sizeY:	.word 29		# height of background in pixels
 obstacles:	.space 120		# memory space for up to 5 obstacles (shape, x position, width, y position, height, color)
 spawn_timer:	.word 0			# number of frames since last obstacle
-spawn_interval:	.word 35		# number of frames between obstacle spawns
+spawn_interval:	.word 40		# number of frames between obstacle spawns
 
 
 .text
@@ -263,22 +263,47 @@ generate_obstacles:
 
     # Reset timer
     sw $zero, spawn_timer
+    
+    # Generate random integer for new interval
+    li $v0,42
+    li $a0,0
+    li $a1,31 # range is 0-30
+    syscall # stores random interger in $a0
+    
+    addi $a0,$a0,30 # $a0 holds integer in 30-60
+    sw $a0, spawn_interval # set new spawn interval
 
-    # Add obstacle
+    # Save return address and saved registers
     subiu $sp,$sp,12
     sw $ra,0($sp)
     sw $s0,4($sp)
     sw $s1,8($sp)
+    
+    # Generate random integer for obstacle shape
+    li $v0,42
+    li $a0,0
+    li $a1,2 # range is 0-1
+    syscall # $a0 holds 0 or 1
+    
+    beqz $a0,spawn_rectangle # if $a0 <= 0, ouse a rectangle
+    j spawn_triangle # else, use a triangle
+    
+spawn_rectangle:
+    la $a0,rectangle
+    j spawn_setup
+spawn_triangle:
+    la $a0,triangle
 
-    la $a0, rectangle
-    li $a1, 64
-    li $a2, 5
-    li $a3, 21
-    li $s0, 5
-    lw $s1, white
+spawn_setup:
+    li $a1,64
+    li $a2,5
+    li $a3,21
+    li $s0,5
+    lw $s1,white
 
     jal add_obstacle
     
+    # Restore registers
     lw $ra,0($sp)
     lw $s0,4($sp)
     lw $s1,8($sp)
