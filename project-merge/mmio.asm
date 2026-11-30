@@ -37,7 +37,9 @@ game_loop:
 	#jal add_obstacle
 	
 	jal reset_player
+	jal reset_obstacles
 	sw $zero, 0xFFFF0004 # reset input after start screen; prevents player from immediately jumping
+	jal start_timer
 
 mmio:
 	# Check input
@@ -61,6 +63,10 @@ mmio:
 	# update & generate obstacles
 	jal update_obstacles
 	jal generate_obstacles
+	
+	# check for collision
+	jal check_collision
+	beq $v0,1,game_over
 	
 	# render background
 	jal draw_daytime
@@ -165,97 +171,118 @@ draw_loop_success:
 
 # update obstacles to move to the left
 update_obstacles:
-    la $t0,obstacles
-    li $t1,0
+	la $t0,obstacles
+	li $t1,0
 
 update_obstacles_loop:
-    bge $t1,5,update_obstacles_return
+	bge $t1,5,update_obstacles_return
 
-    mul $t2,$t1,24
-    add $t3,$t0,$t2
+	mul $t2,$t1,24
+	add $t3,$t0,$t2
     
-    lw $t4,0($t3)
-    beqz $t4, update_obstacles_next # skip to next obstacle if address is 0
+	lw $t4,0($t3)
+	beqz $t4, update_obstacles_next # skip to next obstacle if address is 0
     
-    lw $t5,4($t3) # Load current X position
-    addi $t5,$t5,-1 # Move one unit left
-    sw $t5,4($t3) # Store updated X position
+	lw $t5,4($t3) # Load current X position
+	addi $t5,$t5,-1 # Move one unit left
+	sw $t5,4($t3) # Store updated X position
     
-    lw $t6,8($t3) # Load obstacle width
-    add $t7,$t5,$t6 # Calculate right boundary
+	lw $t6,8($t3) # Load obstacle width
+	add $t7,$t5,$t6 # Calculate right boundary
     
-    # Remove obstacle if completely off-screen
-    bgtz $t7,update_obstacles_next
-    sw $zero,0($t3) # sets obstacle address to 0
+	# Remove obstacle if completely off-screen
+	bgtz $t7,update_obstacles_next
+	sw $zero,0($t3) # sets obstacle address to 0
     
 update_obstacles_next:
-    addi $t1,$t1,1 # increment $t1
-    j update_obstacles_loop
+	addi $t1,$t1,1 # increment $t1
+	j update_obstacles_loop
 
 update_obstacles_return:
-    jr $ra
+	jr $ra
     
 # generate new obstacles
 generate_obstacles:
-    # Increment timer
-    lw $t0,spawn_timer
-    addiu $t0,$t0,1
-    sw $t0,spawn_timer
+	# Increment timer
+	lw $t0,spawn_timer
+	addiu $t0,$t0,1
+	sw $t0,spawn_timer
 
-    # Check spawn interval
-    lw $t1,spawn_interval
-    blt $t0,$t1,generate_obstacles_return # if timer < interval, return & do not make obstacle
+	# Check spawn interval
+	lw $t1,spawn_interval
+	blt $t0,$t1,generate_obstacles_return # if timer < interval, return & do not make obstacle
 
-    # Reset timer
-    sw $zero, spawn_timer
+	# Reset timer
+	sw $zero, spawn_timer
     
-    # Generate random integer for new interval
-    li $v0,42
-    li $a0,0
-    li $a1,31 # range is 0-30
-    syscall # stores random interger in $a0
+	# Generate random integer for new interval
+	li $v0,42
+	li $a0,0
+	li $a1,31 # range is 0-30
+	syscall # stores random interger in $a0
     
-    addi $a0,$a0,30 # $a0 holds integer in 30-60
-    sw $a0, spawn_interval # set new spawn interval
+	addi $a0,$a0,30 # $a0 holds integer in 30-60
+	sw $a0, spawn_interval # set new spawn interval
 
-    # Save return address and saved registers
-    subiu $sp,$sp,12
-    sw $ra,0($sp)
-    sw $s0,4($sp)
-    sw $s1,8($sp)
+	# Save return address and saved registers
+	subiu $sp,$sp,12
+	sw $ra,0($sp)
+	sw $s0,4($sp)
+	sw $s1,8($sp)
     
-    # Generate random integer for obstacle shape
-    li $v0,42
-    li $a0,0
-    li $a1,2 # range is 0-1
-    syscall # $a0 holds 0 or 1
+	# Generate random integer for obstacle shape
+	li $v0,42
+	li $a0,0
+	li $a1,2 # range is 0-1
+	syscall # $a0 holds 0 or 1
     
-    beqz $a0,spawn_rectangle # if $a0 <= 0, ouse a rectangle
-    j spawn_triangle # else, use a triangle
+	beqz $a0,spawn_rectangle # if $a0 <= 0, ouse a rectangle
+	j spawn_triangle # else, use a triangle
     
 spawn_rectangle:
-    la $a0,rectangle
-    j spawn_setup
+	la $a0,rectangle
+	j spawn_setup
 spawn_triangle:
-    la $a0,triangle
+	la $a0,triangle
 
 spawn_setup:
-    li $a1,64
-    li $a2,5
-    li $a3,21
-    li $s0,5
-    lw $s1,white
+	li $a1,64
+	li $a2,5
+	li $a3,21
+	li $s0,5
+	lw $s1,white
 
-    jal add_obstacle
+	jal add_obstacle
     
-    # Restore registers
-    lw $ra,0($sp)
-    lw $s0,4($sp)
-    lw $s1,8($sp)
-    addiu $sp,$sp,12
+	# Restore registers
+	lw $ra,0($sp)
+	lw $s0,4($sp)
+	lw $s1,8($sp)
+	addiu $sp,$sp,12
     
 generate_obstacles_return:
-    jr $ra
+	jr $ra
+
+# resets obstacles after death
+reset_obstacles:
+	# iterate through obstacle memory space and trdry each obstacle
+	la $t0,obstacles	# obstacles memory space starting address
+	li $t1,0		# current space. go up to 4
+reset_obstacles_loop:
+	bge $t1,5,reset_obstacles_return
+	mul $t2,$t1,24
+	
+	add $t3,$t0,$t2				# starting memory address of current obstacle space
+	sw $zero,0($t3)				# reset shape address
+	
+	addi $t1,$t1,1				# increment space
+	j reset_obstacles_loop
+
+reset_obstacles_return:
+	sw $zero,spawn_timer # reset spawn timer
+	li $t0,40
+	sw $t0,spawn_interval # reset spawn interval
+	jr $ra
 
 # returns: $v0 = vel x to be added, $v1 = vel y to be added
 input_check:
@@ -410,8 +437,6 @@ update_pos_return:
 	sw $t3,velocityY
 	jr $ra
 
-
-
 reset_player:
 	li $t0,32
 	sw $t0,playerX # resets X position to 32
@@ -428,3 +453,52 @@ reset_player:
 	
 	jr $ra
 	
+check_collision:
+	la $t0,obstacles
+	li $t1,0
+
+check_collision_loop:
+	bge $t1,5,no_collision # checked all 5 possible obstacles & no collision
+
+	mul $t2,$t1,24
+	addu $t3,$t0,$t2
+	
+	lw $t4,0($t3) # load shape address of object
+	beqz $t4,check_collision_next # if no shape address, no obstacle; skip to next
+	
+	# Calculate player boundaries
+	lw $t4,playerX # $t4 = left boundary
+	lw $t5,playerWidth
+	addu $t5,$t4,$t5 # $t5 = right boundary
+	
+	lw $t6,playerY # $t6 = top boundary
+	lw $t7,playerHeight
+	addu $t7,$t6,$t7 # $t7 = bottom boundary
+	
+	# Calculate obstacle horizontal boundaries
+	lw $t8,4($t3) # $t8 = obstacle left boundary
+	lw $t9,8($t3) # $t9 = obstacle width
+	addu $t9,$t8,$t9 # $t9 = obstacle right boundary
+	
+	ble $t5,$t8,check_collision_next # if player right boundary <= obstacle left boundary, no collision
+	bge $t4,$t9,check_collision_next # if player left boundary >= obstacle right boundary, no collision
+	
+	# Calculate obstacle vertical boundaries
+	lw $t8,12($t3) # $t8 = obstacle top boundary
+	lw $t9,16($t3) # $t9 = obstacle height
+	addu $t9,$t8,$t9 # $t9 = obstacle bottom boundary
+	
+	ble $t7,$t8,check_collision_next # if player bottom boundary <= obstacle top boundary, no collision
+	bge $t6,$t9,check_collision_next # if player top boundary >= obstacle bottom boundary, no collision
+	
+	# if nome of previous conditions met, there must be a collision
+	li $v0,1 # 1 = collision detected
+	jr $ra
+	
+check_collision_next:
+	addiu $t1,$t1,1
+	j check_collision_loop
+
+no_collision:
+	li $v0,0 # 0 = no collision detected
+	jr $ra
