@@ -6,10 +6,12 @@ transmitter:	.word 0xffff000c	# transmitter memory address
 bg_sizeX:	.word 64		# width of background in pixels
 bg_sizeY:	.word 29		# height of background in pixels
 obstacles:	.space 120		# memory space for up to 5 obstacles (shape, x position, width, y position, height, color)
+spawn_timer:	.word 0			# number of frames since last obstacle
+spawn_interval:	.word 35		# number of frames between obstacle spawns
 
 
 .text
-.globl game_loop
+.globl main, game_loop
 
 
 main:
@@ -58,6 +60,22 @@ mmio:
 	
 	# update position
 	jal update_pos
+	
+	# update & generate obstacles
+	subiu $sp,$sp,16 
+	sw $t0,0($sp)
+	sw $t1,4($sp)
+	sw $t2,8($sp)
+	sw $t3,12($sp)
+	
+	jal update_obstacles
+	jal generate_obstacles
+	
+	lw $t0,0($sp)
+	lw $t1,4($sp)
+	lw $t2,8($sp)
+	lw $t3,12($sp)
+	addiu $sp,$sp,16
 	
 	# render background
 	subiu $sp,$sp,16
@@ -134,18 +152,13 @@ add_obstacle:
 	la $t0,obstacles	# obstacles memory space starting address
 	li $t1,0		# current space. go up to 4
 find_obstacle_space_loop:
-	# $t2 = $t1 * 6
-	move $t2,$t1
-	add $t2,$t2,$t1
-	add $t2,$t2,$t1
-	add $t2,$t2,$t1
-	add $t2,$t2,$t1
-	add $t2,$t2,$t1
+	# $t2 = $t1 * 24
+	mul $t2,$t1,24
 	
 	add $t3,$t0,$t2		# starting memory address of current obstacle space
 	lw $t4,0($t3)		# load shape type. if 0, space is available
 	beqz $t4,find_loop_success
-	addi $t1,$t1,4		# increment space
+	addi $t1,$t1,1		# increment space
 	blt $t1,5,find_obstacle_space_loop	# continue looping if not at end
 find_loop_fail:
 	jr $ra			# empty space not found, return without adding obstacle
@@ -167,17 +180,12 @@ draw_obstacles:
 	la $t0,obstacles	# obstacles memory space starting address
 	li $t1,0		# current space. go up to 4
 draw_obstacle_space_loop:
-	# $t2 = $t1 * 6
-	move $t2,$t1
-	add $t2,$t2,$t1
-	add $t2,$t2,$t1
-	add $t2,$t2,$t1
-	add $t2,$t2,$t1
-	add $t2,$t2,$t1
+	# $t2 = $t1 * 24
+	mul $t2,$t1,24
 	
 	add $t3,$t0,$t2				# starting memory address of current obstacle space
 	lw $t4,0($t3)				# load shape type. if not 0, space is being used
-	addi $t1,$t1,4				# increment space
+	addi $t1,$t1,1				# increment space
 	bnez $t4,draw_loop_success		# draw shape if space is used
 	blt $t1,5,draw_obstacle_space_loop	# continue looping if not at end
 	
@@ -208,9 +216,77 @@ draw_loop_success:
 	lw $ra,20($sp)
 	addiu $sp,$sp,24
 	j draw_obstacle_space_loop
-	
 
+#------------------------------------------------------------------------
+# update obstacles to move to the left
+update_obstacles:
+    la $t0,obstacles
+    li $t1,0
 
+update_obstacles_loop:
+    bge $t1,5,update_obstacles_return
+
+    mul $t2,$t1,24
+    add $t3,$t0,$t2
+    
+    lw $t4,0($t3)
+    beqz $t4, update_obstacles_next # skip to next obstacle if address is 0
+    
+    lw $t5,4($t3) # Load current X position
+    addi $t5,$t5,-1 # Move one unit left
+    sw $t5,4($t3) # Store updated X position
+    
+    lw $t6,8($t3) # Load obstacle width
+    add $t7,$t5,$t6 # Calculate right boundary
+    
+    # Remove obstacle if completely off-screen
+    bgtz $t7,update_obstacles_next
+    sw $zero,0($t3) # sets obstacle address to 0
+    
+update_obstacles_next:
+    addi $t1,$t1,1 # increment $t1
+    j update_obstacles_loop
+
+update_obstacles_return:
+    jr $ra
+    
+# generate new obstacles
+generate_obstacles:
+    # Increment timer
+    lw $t0,spawn_timer
+    addiu $t0,$t0,1
+    sw $t0,spawn_timer
+
+    # Check spawn interval
+    lw $t1,spawn_interval
+    blt $t0,$t1,generate_obstacles_return # if timer < interval, return & do not make obstacle
+
+    # Reset timer
+    sw $zero, spawn_timer
+
+    # Add obstacle
+    subiu $sp,$sp,12
+    sw $ra,0($sp)
+    sw $s0,4($sp)
+    sw $s1,8($sp)
+
+    la $a0, rectangle
+    li $a1, 64
+    li $a2, 5
+    li $a3, 21
+    li $s0, 5
+    lw $s1, white
+
+    jal add_obstacle
+    
+    lw $ra,0($sp)
+    lw $s0,4($sp)
+    lw $s1,8($sp)
+    addiu $sp,$sp,12
+    
+generate_obstacles_return:
+    jr $ra
+    #------------------------------------------------------------------------
 
 
 

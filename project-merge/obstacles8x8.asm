@@ -21,65 +21,10 @@ gray: .word 0x00999999
 grey: .word 0x00999999 # account for both spellings 
 lightgray: .word 0x00CCCCCC 
 lightgrey: .word 0x00CCCCCC # account for both spellings 
-
-.word 
+ 
 .text
 .globl rectangle, triangle, UDtriangle, circle
-main:
-	
-	li $a0,64
-	li $a1,5
-	li $a2,5
-	li $a3,5
-	jal rectangle
 
-# example of how to loop
-loop:
-	lw $s0, magenta
-	jal rectangle # draw triangle
-	
-	move $t0, $a0 # temp save $a0 
-	li $v0, 32
-	li $a0, 50 
-	syscall # pause system for $a0 milliseconds
-	move $a0, $t0 # restore $a0
-	
-	lw $s0, black
-	jal rectangle # erase triangle
-	
-	addiu $a0, $a0, -1 # move triangle to the left
-	bgt $a0, -5, loop # if $a0 > -4, continue loop
-	
-	# Square; reuses $a1 and $a3 from previous call
-	li $a0, 2
-	li $a2, 11
-	lw $s0, grey
-	# invoke the procedure:
-	jal triangle
-	.
-	# Upside down triangle
-	li $a0, 61
-	li $a2, 17
-	lw $s0, purple
-	# invoke the procedure: 
-	jal UDtriangle
-	#
-	# Circle
-	li $a0, 24
-	li $a1, 24
-	li $a2, 3
-	lw $s0, green
-	# invoke the procedure: 
-	jal circle
-	
-	# Lock
-	#li $a0, 45
-	#li $a1, 7
-	#jal lock
-
-	# Exit after returning
-	li $v0,10
-	syscall
 # ---------------------------------------------------
 # procedure: rectangle
 # $a0 is x1 (i.e., left edge; must be within the display)
@@ -95,9 +40,12 @@ rectangle:
 	sw $a1, 4($sp) 
 	sw $a0, 0($sp) 
 	
+	ble $a1, $zero, rectangleReturn # zero width: draw nothing
+	ble $a3, $zero, rectangleReturn # zero height: draw nothing
+	
+	addu $t0, $a0, $a1 # $t0 = x1 + width
+	ble $t0, $zero, rectangleReturn # if x1 + width <= 0, shape is offscreen; draw nothing
 	bge $a0, 64, rectangleReturn # if x1 >= 64, shape is offscreen; draw nothing
-	beq $a1,$zero,rectangleReturn # zero width: draw nothing
-	beq $a3,$zero,rectangleReturn # zero height: draw nothing
 
 	move $t5,$a0 # $t5 saves original x1
 	
@@ -121,18 +69,18 @@ rectangle:
 rectangleYloop:
 	
 	move $t3, $a2 # pointer to current pixel to start X loops; start at top-left corner
-	move $t6, $t5 # restore x value
+	move $t0, $t5 # save x value
 	
 rectangleXloop:
 	
-	blt $t6, $zero, skipRectanglePixel # if x < 0, do not draw the pixel
-	bge $t6, 64, skipRectanglePixel # if x >= 64, do not draw the pixel
+	blt $t0, $zero, skipRectanglePixel # if x < 0, do not draw the pixel
+	bge $t0, 64, skipRectanglePixel # if x >= 64, do not draw the pixel
 
 	sw $s0,($t3) # paint this pixel	
 	
 skipRectanglePixel:
 	addiu $t3,$t3,4 # increment byte address
-	addiu $t6,$t6,1 # increment x
+	addiu $t0,$t0,1 # increment x
 	bne $t3,$t2,rectangleXloop # keep going if not past the right edge of the rectangle
 	
 	# continue Y loop for each row
@@ -166,9 +114,13 @@ triangle:
 	sw $a1, 4($sp) 
 	sw $a0, 0($sp)
 	
+	ble $a1, $zero, triangleReturn # zero or negative width: draw nothing
+	ble $a3, $zero, triangleReturn # zero or negative height: draw nothing
+	
+	addu $t0, $a0, $a1 # $t0 = x1 + width
+	ble $t0, $zero, triangleReturn # if x1 + width <= 0, shape is offscreen; draw nothing
 	bge $a0, 64, triangleReturn # if x1 >= 64, shape is offscreen; draw nothing
-	beq $a1,$zero,triangleReturn # zero width: draw nothing
-	beq $a3,$zero,triangleReturn # zero height: draw nothing
+
 	
 	move $t0,$a0 # $t0 saves original x1
 	move $t7,$a1 # original width
@@ -217,7 +169,7 @@ triangleYloop:
 	
 	triangleOffsetDone:
 	
-	srl $t0,$a0,2 # left edge x
+	sra $t0,$a0,2 # left edge x
 	addu $t0,$t0,$t6 # current x
 	# convert offset from pixels to bytes
 	sll $t6,$t6,2
@@ -279,9 +231,12 @@ UDtriangle:
 	sw $a1, 4($sp) 
 	sw $a0, 0($sp)
 	
+	ble $a1, $zero, UDtriangleReturn # zero or negative width: draw nothing
+	ble $a3, $zero, UDtriangleReturn # zero or negative height: draw nothing
+	
+	addu $t0, $a0, $a1 # $t0 = x1 + width
+	ble $t0, $zero, UDtriangleReturn # if x1 + width <= 0, shape is offscreen; draw nothing
 	bge $a0, 64, UDtriangleReturn # if x1 >= 64, shape is offscreen; draw nothing
-	beq $a1,$zero,UDtriangleReturn # zero width: draw nothing
-	beq $a3,$zero,UDtriangleReturn # zero height: draw nothing
 	
 	move $t7,$a1 # original width
 	move $t8,$a3 # original height
@@ -328,7 +283,7 @@ UDtriangleYloop:
 	
 	UDtriangleOffsetDone:
 	
-	srl $t0,$a0,2 # left edge x
+	sra $t0,$a0,2 # left edge x
 	addu $t0,$t0,$t6 # current x
 	# convert offset from pixels to bytes
 	sll $t6,$t6,2
@@ -377,40 +332,47 @@ UDtriangleReturn:
 	
 # ---------------------------------------------------
 # procedure: circle
-# $a0 is x (i.e., center of circle in x; must be within the display)
-# $a1 is y (i.e., center of circle in y, must be within the display)
-# $a2 is radius (must be nonnegative and within the display)
+# $a0 is x1 (i.e., left edge of bounding sqaure; must be within the display)
+# $a1 is radius (must be nonnegative and within the display)
+# $a2 is y1 (i.e., top edge of bounding sqaure, increasing down; must be within the display)
 # $s0 is color
 # currently does not have gradient active
 # based on (x-h)^2 + (y-k)^2 <= r^2
 # ---------------------------------------------------
 circle:
 
-	addi $sp,$sp,-20 # make room for 5 registers
+	addi $sp,$sp,-24 # make room for 6 registers
+	sw $s2, 20($sp) # save $s2 on stack; needed extra register
 	sw $s1, 16($sp) # save $s1 on stack; needed extra register
 	sw $a3, 12($sp) # save argument registers
 	sw $a2, 8($sp) 
 	sw $a1, 4($sp) 
 	sw $a0, 0($sp)
 	
-	beq $a2,$zero,circleReturn # zero radius: draw nothing
+	ble $a1,$zero,circleReturn # zero or negative radius: draw nothing
 	
-	mul $t7,$a2,$a2 # radius squared
+	mul $t7,$a1,$a1 # radius squared
 	
-	subu $t2, $a0, $a2 # x1 = x - radius
-	addu $t3, $a0, $a2 # x2 = x + radius
-	subu $t4, $a1, $a2 # y1 = y - radius
-	addu $t5, $a1, $a2 # y2 = y + radius
+	move $t2, $a0 # $t2 = x - radius
+	bge $t2, 64, circleReturn # if x1 >= 64, shape is offscreen, draw nothing
+	addu $t3, $a0, $a1 # x2 = x
+	addu $t3, $t3, $a1 # x2 = x + radius
+	blt $t3, $zero, circleReturn # if x2 < 0, shape is offscreen, draw nothing
+	move $t4, $a2 # y1 = y - radius
+	addu $t5, $a2, $a1 # y2 = y
+	addu $t5, $t5, $a1 # y2 = y + radius
+	
+	move $s2, $t2 # $s2 saves original x1
 	
 	la $t1,imageBuffer
 	sll $a0,$a0,2 # scale x value to bytes (4 bytes per pixel)
-	sll $a1,$a1,8 # scale y value to bytes (64*4 bytes per display row)
+	sll $a2,$a2,8 # scale y value to bytes (64*4 bytes per display row)
 	sll $t2,$t2,2 # scale x1 value to bytes
 	sll $t3,$t3,2 # scale x2 value to bytes
 	sll $t4,$t4,8 # scale y1 value to bytes
 	sll $t5,$t5,8 # scale y2 value to bytes
 	
-	addu $t6,$a0,$a1 # $t6 = x + y (center)
+	addu $t6,$a0,$a2 # $t6 = x + y (center)
 	addu $t6,$t6,$t1 # $t6 = center starting address
 	
 	addu $t8,$t1,$t4
@@ -422,30 +384,39 @@ circle:
 	subu $a3,$t3,$t2 # $a3 = width
 	
 circleYloop:
+
 	move $t3,$t8 # $t3 = current row starting address
 	addu $t5,$t8,$a3 # $t5 = current row ending address
 	
+	move $t0, $s2 # save x value
+	
 circleXloop:
-	# Calculate (x-h)^3
+
+	# Calculate (x-h)^2
 	subu $s1,$t3,$t8 # $s1 = current pixel starting address - current row starting address
 	srl $s1,$s1,2 # $s1 /= 4; unscale $s1 for calculation
-	subu $s1,$s1,$a2 # $s1 = x - h
+	subu $s1,$s1,$a1 # $s1 = x - h
 	mul $s1,$s1,$s1 # $s1 = (x-h)^2
 	
 	# Calculate (y-k)^2
 	subu $t2,$t8,$t9 # $t2 = current row starting address - bottom left row starting address 
 	div $t2,$t2,$t4 # $t2 /= 256; unscale $t2 for calculation
-	addu $t2,$t2,$a2 # $t2 = y - k
+	addu $t2,$t2,$a1 # $t2 = y - k
 	mul $t2,$t2,$t2 # $t2 = (y-k)^2
 	
 	addu $s1,$s1,$t2 # $s1 = (x-h)^2 + (y-k)^2
 	
 	bgt $s1,$t7,circleSkipDraw # do not draw pixel if $s1 > r^2
 	
+	blt $t0, $zero, circleSkipDraw # if x < 0, do not draw the pixel
+	bge $t0, 64, circleSkipDraw # if x >= 64, do not draw the pixel
+	
 	sw $s0,($t3) # draw this pixel
 	
-	circleSkipDraw:
+circleSkipDraw:
+
 	addiu $t3,$t3,4 # increment byte address
+	addiu $t0, $t0, 1 # increment x
 	bleu $t3,$t5,circleXloop # keep going if $t3 is less than or equal to (y + radius)
 	
 	# advance one row
@@ -459,7 +430,8 @@ circleReturn:
 	lw $a2, 8($sp)
 	lw $a3, 12($sp)
 	lw $s1, 16($sp) # restore $s1
-	addi $sp,$sp,20 # pop back 5 stack pointers
+	lw $s2, 20($sp) # restore $s2
+	addi $sp,$sp,24 # pop back 6 stack pointers
 	jr $ra
 
 # ---------------------------------------------------
