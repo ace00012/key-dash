@@ -59,7 +59,6 @@ lock_reset:
     sw $zero, lockTimer
     jr $ra
 
-# ---------------------------------------------------------
 #draws the lock for the current state and advances the unlock animation. Call once per frame.
 lock_draw:
     lw $t0, lockState
