@@ -1,4 +1,4 @@
-<!-- COMP3350-Project- Group 6 -->
+## COMP3350-Project - Group 6
 ## About Key Dash:
 - Our game Key Dash is an exhilarating twist on Geometry Dash and the Dino Game. Key Dash allows you to play as an autonomous key charged with dodging random and challenging objects that are being hurled at you in hopes of making it to the end to “unlock” your real running potential. Its new features of being able to dash forward and backward at will, the new and formidable objects, and its unique one-of–kind ending give it that fresh and exciting energy that will keep you coming back!
 
@@ -12,13 +12,13 @@
 
 ## How to Run:
 - Open mmio.asm in MARS
-- **Settings**, make sure the folllowing are checked:
+- In **Settings**, make sure the following are checked:
   - [X] Assemble all files in directory
   - [X] Initialize Program Counter to global 'main' if defined
-  - [X] Permit extended (psuedo) instructions and formats
-  - [?] Delayed Branching 
+  - [X] Permit extended (pseudo) instructions and formats
+  - [X] Delayed Branching 
 - **Tools >> Bitmap Display**, then set:
-  - Unit Width: `8` , Unit Height: `8`
+  - Unit Width: `8`, Unit Height: `8`
   - Display Width: `512`, Display Height: `512`
   - Base Address: `$gp (0x10008000)`
   - Click **Connect to MARS**
