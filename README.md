@@ -11,12 +11,12 @@
 - Samantha made the music and audio
 
 ## How to Run:
-- Open `mmio.asm` in MARS
+- Open the **project-merge** folder in MARS
 - In **Settings**, make sure the following are checked:
   - [X] Assemble all files in directory
   - [X] Initialize Program Counter to global 'main' if defined
   - [X] Permit extended (pseudo) instructions and formats
-  - [X] Delayed Branching 
+
 - **Tools >> Bitmap Display**, then set:
   - Unit Width: `8`, Unit Height: `8`
   - Display Width: `512`, Display Height: `512`
