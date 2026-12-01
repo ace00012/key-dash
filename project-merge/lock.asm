@@ -38,56 +38,15 @@
 # NOTE: lock_draw / draw_rect / draw_pixel use $t0-$t8 and $a0-$a3.
 # =========================================================
 .data
-lockX:     .word 27
-lockY:     .word 15
-lockState: .word 0              # 0 = locked, 1 = unlocking (animating), 2 = open
+lockX:     .word 64
+lockY:     .word 23
+lockState: .word -1             # -1 = inactive, 0 = locked, 1 = unlocking (animating), 2 = open
 lockStep:  .word 0              # which animation step (0..2)
 lockTimer: .word 0              # frames spent on the current step
+lockStopX: .word 58
 
 .text
-
-# =========================================================
-# TEST MAIN - (DELETE THIS WHOLE SECTION when merging)
-# =========================================================
-.globl main
-main:
-    jal test_clear
-    jal lock_draw                   # closed
-
-    li $v0, 32
-    li $a0, 1000
-    syscall
-
-    li $a0, 29                      # key overlapping lock -> starts unlock
-    li $a1, 16
-    li $a2, 5
-    li $a3, 5
-    jal lock_check_hit
-
-    li $s7, 30                      # run 30 "frames" (~1.5 sec)
-test_frames:
-    jal test_clear
-    jal lock_draw
-    li $v0, 32
-    li $a0, 50                      # 50 ms per frame, like a game loop
-    syscall
-    addi $s7, $s7, -1
-    bgtz $s7, test_frames
-
-    li $v0, 10
-    syscall
-
-test_clear:
-    li $t0, 0x10040000
-    li $t2, 2048
-tc_loop:
-    sw $zero, 0($t0)
-    addi $t0, $t0, 4
-    addi $t2, $t2, -1
-    bnez $t2, tc_loop
-    jr $ra
-
-##DELETE ^^^^^^^^
+.globl lock_check_hit, lock_draw, lock_reset, lock_update, lock_spawn
 
 
 
@@ -134,7 +93,12 @@ lch_done:
 # lock_reset: relock for a new level
 # ---------------------------------------------------------
 lock_reset:
-    sw $zero, lockState
+    li $t0, 64
+    sw $t0, lockX
+    li $t0, 23
+    sw $t0, lockY
+    li $t0, -1
+    sw $t0, lockState
     sw $zero, lockStep
     sw $zero, lockTimer
     jr $ra
@@ -144,6 +108,8 @@ lock_reset:
 # the unlock animation. Call once per frame.
 # ---------------------------------------------------------
 lock_draw:
+    lw $t0, lockState
+    bltz $t0, lock_draw_return
     addi $sp, $sp, -24
     sw $ra, 0($sp)
     sw $s0, 4($sp)
@@ -154,7 +120,6 @@ lock_draw:
 
     lw $s0, lockX
     lw $s1, lockY
-    lw $t0, lockState
 
     # Parameters for draw_lock_custom:
     #   $s2 = how many units the shackle is raised
@@ -270,50 +235,26 @@ skip_right_leg:
     addi $sp, $sp, 4
     jr $ra
 
-# =========================================================
-# DRAWING
-# =========================================================
-draw_rect:
-    addi $sp, $sp, -4
-    sw $ra, 0($sp)
-    li $t5, 0               
-row_loop:
-    beq $t5, $a3, end_rect  
-    li $t6, 0               
-col_loop:
-    beq $t6, $a2, next_row  
-    add $t7, $a0, $t6       
-    add $t8, $a1, $t5       
-    addi $sp, $sp, -16
-    sw $a0, 0($sp)
-    sw $a1, 4($sp)
-    sw $a2, 8($sp)
-    sw $t4, 12($sp)
-    move $a0, $t7           
-    move $a1, $t8           
-    move $a2, $t4           
-    jal draw_pixel
-    lw $a0, 0($sp)
-    lw $a1, 4($sp)
-    lw $a2, 8($sp)
-    lw $t4, 12($sp)
-    addi $sp, $sp, 16
-    addi $t6, $t6, 1        
-    j col_loop
-next_row:
-    addi $t5, $t5, 1        
-    j row_loop
-end_rect:
-    lw $ra, 0($sp)          
-    addi $sp, $sp, 4
+lock_draw_return:
+    jr $ra
+    
+lock_update:
+    lw $t0, lockState
+    bnez $t0, lock_update_return # If lock state is not 0, do not move lock
+    
+    lw $t0, lockX
+    lw $t1, lockStopX
+    ble $t0, $t1, lock_update_return # If lockX is at or less than stopping X position, return
+    subiu $t0, $t0, 1
+    sw $t0, lockX
+    
+lock_update_return:
     jr $ra
 
-draw_pixel:
-    li $t0, 0x10040000      
-    li $t1, 64              
-    mul $t2, $a1, $t1       
-    add $t2, $t2, $a0       
-    sll $t2, $t2, 2         
-    add $t0, $t0, $t2       
-    sw $a2, 0($t0)          
+lock_spawn:
+    lw $t0, lockState
+    bne $t0, -1, lock_spawn_return # if lockState is not -1, return
+    sw $zero, lockState # Set lockState to 0 (locked)
+    
+lock_spawn_return:
     jr $ra

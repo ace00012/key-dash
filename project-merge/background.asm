@@ -5,7 +5,7 @@
 #	- Display Height: 256
 # 	- Unit Width: 8
 # 	- Unit Height: 8
-#	- Base Address for Display: 0x1001000 (static data)
+#	- Base Address for Display: 0x10008000 ($gp)
 #==============================================================
 
 .data
@@ -36,23 +36,8 @@ col_rise_sun: .word 0x00FFDD55 #Rising gold sun
 col_rise_grd: .word 0x00331144 #Violet ground
 
 .text
-.globl draw_daytime
+.globl draw_daytime, draw_sunset, draw_nighttime, draw_sunrise
 
-main:
-	lw	$t0, scene_counter #current scene index
-	#scene counter logic
-	addiu $t1, $t0, 1
-	li $t2, 4
-	div $t1, $t2
-	mfhi $t1 	#t1 will equal scene_counter + 1 % 4
-	sw $t1, scene_counter #save counter for next run
-	
-	beq $t0, 0, draw_daytime
-	beq $t0, 1, draw_sunset
-	beq $t0, 2, draw_nighttime
-	beq $t0, 3, draw_sunrise
-	
-	j draw_daytime
 
 #-----TEMPORARY INPUT TRAP FOR TESTING ------#
 check_keyboard:
@@ -118,7 +103,7 @@ day_paint:
 #---------------------------------------------------------------------------
 draw_sunset:
 	li $t0, 0
-	la $s0, 0x10010200
+	la $s0, 0x10008000
 	
 set_row_loop:
 	li $t1, 0
@@ -156,7 +141,7 @@ set_paint:
 #--------------------------------------------------------------------------	
 draw_nighttime:
 	li $t0, 0
-	la $s0, 0x10010200
+	la $s0, 0x10008000
 	
 night_row_loop:
 	li $t1, 0
@@ -192,7 +177,7 @@ night_paint:
 #--------------------------------------------------------------------------
 draw_sunrise:
 	li $t0, 0
-	la $s0, 0x10010200
+	la $s0, 0x10008000
 	
 rise_row_loop:
 	li $t1, 0
