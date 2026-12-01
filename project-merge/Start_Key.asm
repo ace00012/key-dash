@@ -1,4 +1,4 @@
-
+#Michael Sears
 .data
 
 # Stores the character sprite, letter patterns, and title screen text
