@@ -26,7 +26,7 @@
 - Assemble, then run
 - Click in the **keyboard box** at the bottom of the MMIO window to play by typing on your keyboard.
 
-##Controls
+## Controls
 | Key | Action |
 |---|---|
 | `W` or `Space` | Jump |
