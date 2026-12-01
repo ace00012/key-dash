@@ -12,18 +12,22 @@
 
 ## How to Run:
 1. Open the **project-merge** folder in MARS
+
 2. In **Settings**, make sure the following are checked:
-  - [X] Assemble all files in directory
-  - [X] Initialize Program Counter to global 'main' if defined
-  - [X] Permit extended (pseudo) instructions and formats
+   - [X] Assemble all files in directory
+   - [X] Initialize Program Counter to global 'main' if defined
+   - [X] Permit extended (pseudo) instructions and formats
 
 3. **Tools >> Bitmap Display**, then set:
-  - Unit Width: `8`, Unit Height: `8`
-  - Display Width: `512`, Display Height: `512`
-  - Base Address: `Global data (0x10000000)`
-  - Click **Connect to MARS**
+   - Unit Width: `8`, Unit Height: `8`
+   - Display Width: `512`, Display Height: `512`
+   - Base Address: `Global data (0x10000000)`
+   - Click **Connect to MARS**
+     
 4. **Tools > Keyboard and Display MMIO Simulator**, then click **Connect to MARS**.
+   
 5. Assemble, then run
+   
 6. Click in the **keyboard box** at the bottom of the MMIO window to play by typing on your keyboard.
 
 ## Controls
