@@ -10,7 +10,7 @@ obstacles:	.space 120		# memory space for up to 5 obstacles (shape, x position, 
 spawn_timer:	.word 0			# number of frames since last obstacle
 spawn_interval:	.word 40		# number of frames between obstacle spawns
 level_start_time:.word 0		# time spent on the current background/level
-level_duration: .word 30000 		# level duration in milliseconds
+level_duration: .word 5000 		# level duration in milliseconds
 background_state:.word 0		# determine background_state: 0 = daytime, 1 = sunset, 2 = nighttime, 3 = sunrise
 
 
@@ -92,6 +92,8 @@ update_lock:
 	
 # render background
 draw_background:
+	jal update_background
+
 	lw $t0,background_state
 	beq $t0,0,render_daytime
 	beq $t0,1,render_sunset

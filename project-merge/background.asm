@@ -12,6 +12,8 @@
 scene_counter: .word 0 #Tracks which scene to draw (0: Day, 1: Sunset, 2: Night, 3: Sunrise)
 survival_timer: .word 0 #ccount frames/ticks survived (for death screen)
 scroll_offset: .word 0 #shift background object across columns for each render
+scroll_timer:    .word 0 #frames since last background movement
+scroll_interval: .word 4 #number of frames between each background movement
 game_over_flag: .word 0 #set to non-zero with game-over logic when player dies
 # Color Pallette Definition (RBG24)
 #Object colors
@@ -48,7 +50,7 @@ col_rise_grd: .word 0x00331144 #Violet ground
 
 bob_table: .word -2, -1, 0, 1, 2, 1, 0, -1
 .text
-.globl draw_daytime, draw_sunset, draw_nighttime, draw_sunrise
+.globl draw_daytime, draw_sunset, draw_nighttime, draw_sunrise, update_background
 	
 
 #---------------------------------------------------------------------
@@ -371,7 +373,31 @@ rise_paint:
 	addiu $t0, $t0, 1
 	blt $t0, 32, rise_row_loop
 	j exit_program
+
+#---------------------------
+#Update Background Parallax
+#---------------------------
+update_background:
+	lw $t0, scroll_timer
+	addiu $t0, $t0, 1
+	sw $t0, scroll_timer # increment scroll timer
 	
+	lw $t1, scroll_interval
+	blt $t0, $t1, update_background_return # if timer < interval, return
+	sw $zero, scroll_timer # reset scroll timer
+	
+	lw $t0,scroll_offset
+	addiu $t0,$t0,1
+	bne $t0,64,update_scroll_offset 
+	li $t0,0 # if $t0 = 64, reset to 0
+	
+update_scroll_offset:
+	sw $t0, scroll_offset
+
+update_background_return:
+	jr $ra
+
+
 #---------------------------
 #Exit Program
 #---------------------------
