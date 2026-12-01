@@ -10,9 +10,9 @@ obstacles:	.space 120		# memory space for up to 5 obstacles (shape, x position, 
 spawn_timer:	.word 0			# number of frames since last obstacle
 spawn_interval:	.word 40		# number of frames between obstacle spawns
 level_start_time:.word 0		# time spent on the current background/level
-level_duration: .word 5000 		# level duration in milliseconds
+level_duration: .word 30000 		# level duration in milliseconds
 background_state:.word 0		# determine background_state: 0 = daytime, 1 = sunset, 2 = nighttime, 3 = sunrise
-
+difficulty_change: .word 5		# how much closer obstacles should be generated after each level
 
 playerX:      .word 32
 playerY:      .word 23
@@ -24,6 +24,7 @@ groundY:      .word 26
 gravity:      .word 1
 jump_force:    .word -6
 is_grounded:   .word 1
+difficulty:	.word 31
 
 .text
 .globl main, game_loop
@@ -93,7 +94,7 @@ update_lock:
 # render background
 draw_background:
 	jal update_background
-
+	
 	lw $t0,background_state
 	beq $t0,0,render_daytime
 	beq $t0,1,render_sunset
@@ -268,10 +269,11 @@ generate_obstacles:
 	# Generate random integer for new interval
 	li $v0,42
 	li $a0,0
-	li $a1,31 # range is 0-30
+	lw $a1,difficulty # range is 0-30
 	syscall # stores random interger in $a0
-    
-	addi $a0,$a0,30 # $a0 holds integer in 30-60
+	
+	addi $a0,$a0,20
+    	
 	sw $a0, spawn_interval # set new spawn interval
 
 	# Save return address and saved registers
@@ -582,8 +584,15 @@ reset_level_timer:
 next_level:
 	lw $t0,background_state
 	addiu $t0,$t0,1
-	bne $t0,4,next_level_return
+	bne $t0,4,next_level_difficulty
 	li $t0,0
+next_level_difficulty:
+	# increase difficulty if possible
+	lw $t1,difficulty
+	lw $t2,difficulty_change
+	ble $t1,$t2,next_level_return
+	sub $t1,$t1,$t2
+	sw $t1,difficulty
 	
 next_level_return:
 	sw $t0,background_state
