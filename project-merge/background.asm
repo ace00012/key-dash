@@ -20,7 +20,6 @@ game_over_flag: .word 0 #set to non-zero with game-over logic when player dies
 col_white: .word 0x00FFFFFF
 col_bird: .word 0x00111111
 
-
 #Daytime colors
 col_day_sky_hi: .word 0x004488FF
 col_day_sky_lo: .word 0x0088CCFF
@@ -49,7 +48,6 @@ col_rise_grd: .word 0x00331144 #Violet ground
 bob_table: .word -2, -1, 0, 1, 2, 1, 0, -1
 .text
 .globl draw_daytime, draw_sunset, draw_nighttime, draw_sunrise, update_background
-	
 
 #---------------------------------------------------------------------
 # SCENE 0 : DAYTIME
@@ -349,7 +347,3 @@ update_background_return:
 #---------------------------
 exit_program:
 	jr $ra	
-	
-	
-	
-	
