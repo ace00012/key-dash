@@ -26,14 +26,12 @@ col_day_sky_hi: .word 0x004488FF
 col_day_sky_lo: .word 0x0088CCFF
 col_day_sun: .word 0x00FFFF00
 col_day_ground: .word 0x00112255
-col_day_bush: .word 0x00228B22
 
 #Sunset colors
 col_set_sky0: .word 0x00FF3366 #Top sunset pink
 col_set_sky1: .word 0x00FF7733 #Bottom sunset orange
 col_set_sun: .word 0x00FF4500 #Deep orange sun
 col_set_ground: .word 0x00221133 #Purple silhouette
-col_set_cactus: .word 0x002E6F40
 
 #Nighttime colors
 col_night_sky: .word 0x00050515 #Dark navy sky
