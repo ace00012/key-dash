@@ -11,7 +11,7 @@
 - Samantha made the music and audio
 
 ## How to Run:
-- Open the **project-merge** folder in MARS
+1- Open the **project-merge** folder in MARS
 - In **Settings**, make sure the following are checked:
   - [X] Assemble all files in directory
   - [X] Initialize Program Counter to global 'main' if defined
