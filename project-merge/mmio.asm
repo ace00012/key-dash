@@ -5,20 +5,25 @@ bg_color:	.word 0xff8800		# orange
 transmitter:	.word 0xffff000c	# transmitter memory address
 bg_sizeX:	.word 64		# width of background in pixels
 bg_sizeY:	.word 29		# height of background in pixels
+game_delay:	.word 20		# how long the game pauses between frames
 obstacles:	.space 120		# memory space for up to 5 obstacles (shape, x position, width, y position, height, color)
 spawn_timer:	.word 0			# number of frames since last obstacle
 spawn_interval:	.word 40		# number of frames between obstacle spawns
+level_start_time:.word 0		# time spent on the current background/level
+level_duration: .word 30000 		# level duration in milliseconds
+background_state:.word 0		# determine background_state: 0 = daytime, 1 = sunset, 2 = nighttime, 3 = sunrise
+
 
 playerX:      .word 32
 playerY:      .word 23
 velocityX:    .word 0
 velocityY:    .word 0
-playerWidth:  .word 7
-playerHeight: .word 3
+player_width:  .word 7
+player_height: .word 3
 groundY:      .word 26
 gravity:      .word 1
-jumpForce:    .word -6
-isGrounded:   .word 1
+jump_force:    .word -6
+is_grounded:   .word 1
 
 .text
 .globl main, game_loop
@@ -28,18 +33,15 @@ main:
 	j start_screen	# display the start screen
 
 game_loop:
-	#la $a0,rectangle
-	#li $a1,40
-	#li $a2,5
-	#li $a3,19
-	#li $s0,5
-	#lw $s1,white
-	#jal add_obstacle
-	
+	jal start_timer # only reset global timer on death
+	sw $zero,background_state # always start in daytime 
+
+level_loop:
 	jal reset_player
 	jal reset_obstacles
+	jal lock_reset
 	sw $zero, 0xFFFF0004 # reset input after start screen; prevents player from immediately jumping
-	jal start_timer
+	jal reset_level_timer # reset every background change
 
 mmio:
 	# Check input
@@ -60,17 +62,57 @@ mmio:
 	# update position
 	jal update_pos
 	
-	# update & generate obstacles
+	# update obstacles
 	jal update_obstacles
-	jal generate_obstacles
 	
-	# check for collision
+	# check level time
+	jal check_level_time
+	bnez $v0, spawn_lock # if $v0 != 0, level time is finished; do not generate more obstacles
+	
+	# Generate obstacles
+	jal generate_obstacles
+	j update_lock # skip spawn_lock if not done generating obstacles
+	
+spawn_lock:
+	jal lock_spawn
+update_lock:
+	jal lock_update
+	
+	# check for obstacle collision
 	jal check_collision
 	beq $v0,1,game_over
 	
-	# render background
-	jal draw_daytime
+	# Check for lock collision
+	lw $a0, playerX
+	lw $a1, playerY
+	lw $a2, player_width
+	lw $a3, player_height
+	jal lock_check_hit
+	bnez $v0, next_level
 	
+# render background
+draw_background:
+	lw $t0,background_state
+	beq $t0,0,render_daytime
+	beq $t0,1,render_sunset
+	beq $t0,2,render_nighttime
+	
+	jal draw_sunrise # $t0 = 3
+	j draw_foreground
+
+render_daytime:
+	jal draw_daytime
+	j draw_foreground
+
+render_sunset:
+	jal draw_sunset
+	j draw_foreground
+	
+render_nighttime:
+	jal draw_nighttime
+	# automatically will go to draw_foreground
+		
+draw_foreground:
 	# now render character (must be after background render)
 	lw $a0,playerX
 	lw $a1,playerY
@@ -81,9 +123,12 @@ mmio:
 	# now render obstacles (must be after background render)
 	jal draw_obstacles
 	
+	# now render lock (must be after background render)
+	jal lock_draw
+	
 	# sleep for a moment
 	li $v0,32
-	li $a0,20
+	lw $a0,game_delay
 	syscall
 	
 	# move $gp buffer frame to display frame
@@ -261,8 +306,9 @@ spawn_setup:
 	move $s1,$a0	# move color hex. to color argument
 	move $a0,$t0	# load in shape argument from temp. register
 	li $a1,64	# load in obstacle x position
+
 	jal add_obstacle
-	
+    
 	# Restore registers
 	lw $ra,0($sp)
 	lw $s0,4($sp)
@@ -319,9 +365,9 @@ input_none:
 	j input_exit
 
 input_up:
-	lw $t4,isGrounded
+	lw $t4,is_grounded
 	beqz $t4,input_none # cannot jump if in air
-	sw $zero,isGrounded # if in air, set isGrounded to 0
+	sw $zero,is_grounded # if in air, set is_grounded to 0
 	
 	# play jump sound
 	move $t8,$ra
@@ -329,7 +375,7 @@ input_up:
 	move $ra,$t8
 	
 	li $v0,0
-	lw $v1,jumpForce
+	lw $v1,jump_force
 	j input_exit
 input_A:
 	lw $t0,playerX
@@ -390,10 +436,10 @@ update_pos:
 	add $t4,$t0,$t2		# $t4 = potential x position
 	add $t5,$t1,$t3		# $t5 = potential y position
 	lw $t6,bg_sizeX
-	lw $t8,playerWidth
+	lw $t8,player_width
 	subu $t6,$t6,$t8 # maximum x value that player can go right to
 	lw $t7,groundY
-	lw $t8,playerHeight
+	lw $t8,player_height
 	subu $t7,$t7,$t8 # maximum Y value that player can go down to
 	
 	# if x < 0, set position & velocity x to 0
@@ -420,7 +466,7 @@ update_posY:
 	# if y < 0, set position & velocity y to 0
 	blt $t5,0,upb3
 	
-	# if y > ground - playerHeight, set position y to ground - playerHeight and velocity y to 0; also set isGrounded to 1
+	# if y > ground - player_height, set position y to ground - player_height and velocity y to 0; also set is_grounded to 1
 	bge $t5,$t7,upb4
 	
 	# else, update position normally
@@ -436,7 +482,7 @@ upb4:
 	move $t1,$t7 # Set Y position to maximum Y(set player on ground)
 	li $t3,0 # Set velocity y to 0
 	li $t8,1
-    	sw $t8,isGrounded # set isGrounded to 1
+    	sw $t8,is_grounded # set is_grounded to 1
 	j update_pos_return
 	
 update_pos_return:
@@ -451,17 +497,18 @@ reset_player:
 	sw $t0,playerX # resets X position to 32
 	
 	lw $t0,groundY
-	lw $t1,playerHeight
+	lw $t1,player_height
 	subu $t0,$t0,$t1
-	sw $t0,playerY # resets Y position to groundY - playerHeight
+	sw $t0,playerY # resets Y position to groundY - player_height
 	
 	sw $zero,velocityX # reset velocity x
 	sw $zero,velocityY # reset velocity y
 	li $t0,1
-	sw $t0,isGrounded # set player to be Grounded
+	sw $t0,is_grounded # set player to be Grounded
 	
 	jr $ra
 	
+# check if any obstacle has collided with the player
 check_collision:
 	la $t0,obstacles
 	li $t1,0
@@ -477,11 +524,11 @@ check_collision_loop:
 	
 	# Calculate player boundaries
 	lw $t4,playerX # $t4 = left boundary
-	lw $t5,playerWidth
+	lw $t5,player_width
 	addu $t5,$t4,$t5 # $t5 = right boundary
 	
 	lw $t6,playerY # $t6 = top boundary
-	lw $t7,playerHeight
+	lw $t7,player_height
 	addu $t7,$t6,$t7 # $t7 = bottom boundary
 	
 	# Calculate obstacle horizontal boundaries
@@ -511,3 +558,31 @@ check_collision_next:
 no_collision:
 	li $v0,0 # 0 = no collision detected
 	jr $ra
+
+# Find elapsed time in current level
+check_level_time:
+	li $v0,30
+	syscall # $a0 = current system time
+	lw $t0,level_start_time # elapsed time since level start
+	subu $t1,$a0,$t0 # Elapsed time in milliseconds of level
+	
+	lw $t2,level_duration
+	sgeu $v0,$t1,$t2 # if elapsed level time >= level duration, $v0 = 1
+
+	jr $ra
+
+reset_level_timer:
+	li $v0,30
+	syscall # $a0 = current system time
+	sw $a0,level_start_time 
+	jr $ra
+
+next_level:
+	lw $t0,background_state
+	addiu $t0,$t0,1
+	bne $t0,4,next_level_return
+	li $t0,0
+	
+next_level_return:
+	sw $t0,background_state
+	j level_loop

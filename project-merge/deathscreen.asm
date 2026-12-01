@@ -19,9 +19,9 @@ digit_font:
     .word 0,2,0,2,0
 
 .text
-.globl game_over, start_timer 
+.globl game_over, start_timer, draw_rect
 
-game_over:				#delete if obstacles.asm has the transtion from game to gameover screen
+game_over:
     jal death_screen
     jal draw_dead_text
     jal show_time
@@ -275,6 +275,8 @@ end_rect:
     jr $ra
 
 draw_pixel:
+    bltz $a0, draw_pixel_return # if x < 0, do not draw pixel
+    bge $a0, 64, draw_pixel_return # if x >= 64, do not draw pixel
     li $t0, 0x10008000
     li $t1, 64
     mul $t2, $a1, $t1
@@ -283,7 +285,10 @@ draw_pixel:
     add $t0, $t0, $t2
     sw $a2, 0($t0)
     jr $ra
-
+    
+draw_pixel_return:
+    jr $ra
+    
 clear_screen:
     li $t0, 0x10008000
     li $t1, 0x000000
