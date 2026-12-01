@@ -412,7 +412,8 @@ rise_paint:
 exit_program:
 	j frame_loop
 death_screen:
-	li $v0, 10, syscall
+	li $v0, 10
+	syscall
 	
 	
 	
