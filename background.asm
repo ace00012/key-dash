@@ -46,7 +46,7 @@ col_rise_sun: .word 0x00FFDD55 #Rising gold sun
 col_rise_mtn: .word 0x00553377 #mountain color
 col_rise_grd: .word 0x00331144 #Violet ground
 
-bob_table: .word -2, -1, 0, 1, 2, 1, 0, -1
+bob_table: .word -1, 0, 1, 0, -1, 0, 1, 0
 .text
 .globl main
 
@@ -100,10 +100,10 @@ check_keyboard:
 	andi $t9, $t9, 63
 	sw $t9, 0($t8)
 #if c or C is typed in testing, redraw current scene with new scroll_offset
-	li $t6, 100 #if c is typed
-	beq $t7, $t6, redraw_current
+	li $t6, 99 #if c is typed
+	beq $t7, $t6, step_scroll_only
 	li $t6, 68 #if C is typed, just to accont for both for testing
-	beq $t7, $t6, redraw_current
+	beq $t7, $t6, step_scroll_only
 	
 	#advance scene_counter
 	lw $t0, scene_counter
@@ -114,7 +114,7 @@ check_keyboard:
 	sw $t1, scene_counter
 	j dispatch_scene
 	
-redraw_current:
+step_scroll_only:
 	lw $t0, scene_counter
 	addi $t0, $t0, -1
 	bgez $t0, dispatch_scene
@@ -165,32 +165,25 @@ day_sun_check:
 	j day_paint
 
 day_cloud_check:
-	addu $t5, $t1, $t7
-	andi $t5, $t5, 63
 	li $t3, 3
 	addu $t3, $t3, $s1
 	li $t4, 4
 	addu $t4, $t4, $s1
 	blt $t0, $t3, day_paint
 	bgt $t0, $t4, day_paint
+	addu $t5, $t1, $t7
+	andi $t5, $t5, 63
 	
-	blt $t5, 10, day_cloud2
-	bgt $t5, 17, day_cloud2
+	blt $t5, 8, day_cloud2
+	bgt $t5, 16, day_cloud2
 	lw $t2, col_white
 	j day_paint
 day_cloud2:
-	blt $t5, 34, day_paint
-	bgt $t5, 41, day_paint
+	blt $t5, 32, day_paint
+	bgt $t5, 40, day_paint
 	lw $t2, col_white
 	j day_paint
-	
 
-	
-cloud_check_2:
-	blt $t1, 38, day_sun_check
-	bgt $t1, 44, day_sun_check
-	lw $t2, col_night_star
-	j day_paint
 	
 day_ground_area:
 	lw $t2, col_day_ground
@@ -248,8 +241,8 @@ set_sky_top:
 set_sun_check:
 	blt $t0, 18, set_bird_check
 	bgt $t0, 23, set_bird_check
-	blt $t1, 28, set_bird_check
-	bgt $t1, 34, set_bird_check
+	blt $t1, 16, set_bird_check
+	bgt $t1, 22, set_bird_check
 	lw $t2, col_set_sun
 	j set_paint
 	
@@ -263,7 +256,7 @@ set_bird_check:
 	
 	#bird 1 wrapped at 10-11
 	blt $t5, 10, set_bird2
-	bgt $t5, 11, set_bird2
+	bgt $t5, 12, set_bird2
 	lw $t2, col_bird
 	j set_paint
 	
@@ -276,22 +269,29 @@ set_bird2:
 set_ground_area:
 	lw $t2, col_set_ground
 	#set location for painting cactus
-	bne $t1, 14, set_cactus1_arms
-	bge $t0, 22, set_cactus_color
+	beq $t1, 12, set_c1_stem
+	beq $t1, 11, set_c1_arm
+	beq $t1, 13, set_c1_arm
+	j set_cactus2
 	
-set_cactus1_arms:
-	bne $t0, 23, set_cactus1_rarm
-	bge $t1, 13, set_cactus_color 
-set_cactus1_rarm:
-	bne $t0, 24, set_cactus2
-	beq $t1, 15, set_cactus_color
+set_c1_stem:
+	bge $t0, 22, set_cactus_color
+	j set_cactus2
+set_c1_arm:
+	blt $t0, 23, set_cactus2
+	j set_cactus2
 	
 set_cactus2:
-	bne $t1, 46, set_cactus2_arm
-	bge $t0, 23, set_cactus_color
-set_cactus2_arm:
-	bne $t0, 24, set_paint
-	beq $t1, 45, set_cactus_color
+	beq $t1, 44, set_c2_stem
+	beq $t1, 43, set_c2_arm
+	beq $t1, 45, set_c2_arm
+	j set_paint
+set_c2_stem:
+	bge $t0, 22, set_cactus_color
+	j set_paint
+set_c2_arm:
+	blt $t0, 23, set_paint
+	ble $t0, 24, set_cactus_color
 	j set_paint
 
 set_cactus_color: 
@@ -342,20 +342,13 @@ night_firefly_check:
 	beq $t5, 16, night_firefly_color
 	
 night_firefly2:
-	li $t3, 12
+	li $t3, 11
 	subu $t3, $t3, $s1
 	bne $t0, $t3, night_star_check
-	beq $t5, 42, night_firefly_color
+	beq $t5, 38, night_firefly_color
 	j night_star_check
 night_firefly_color:
 	bgt $t0, 12, night_paint
-	mul $t3, $t1, 17
-	mul $t4, $t0, 31
-	xor $t3, $t3, $t4
-	addu $t3, $t3, $t1
-	rem $t3, $t3, 23
-	bnez $t3, night_paint
-	lw $t2, col_night_star
 	j night_paint
 night_star_check:
 	bgt $t0, 12, night_paint
@@ -420,24 +413,23 @@ rise_bird_check:
 	addu $t5, $t1, $t7
 	andi $t5, $t5, 63
 	blt $t5, 24, rise_mtn_check
-	bgt $t5, 25, rise_mtn_check
+	bgt $t5, 26, rise_mtn_check
 	lw $t2, col_bird
 	j rise_paint
 	
 rise_mtn_check:
 #distant mountains in lower half of sky
 	blt $t0, 15, rise_paint
-	subu $t3, $t1, 12
+	subu $t3, $t1, 34
 	abs $t3, $t3
-	li $t4, 26
-	subu $t4, $t4, $t3
-	bge $t0, $t4, rise_mtn_color
+	subu $t4, $t0, 19
+	ble $t3, $t4, rise_mtn_color
 	#peak 2
-	subu $t3, $t1, 44
+	blt $t0, 20, rise_paint
+	subu $t3, $t1, 50
 	abs $t3, $t3
-	li $t4, 26
-	subu $t4, $t4, $t3
-	bge $t0, $t4, rise_mtn_color
+	subu $t4, $t0, 20
+	ble $t3, $t4, rise_mtn_color
 	j rise_paint
 	
 rise_mtn_color:
