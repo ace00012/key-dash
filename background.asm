@@ -12,7 +12,7 @@
 scene_counter: .word 0 #Tracks which scene to draw (0: Day, 1: Sunset, 2: Night, 3: Sunrise)
 survival_timer: .word 0 #ccount frames/ticks survived (for death screen)
 scroll_offset: .word 0 #shift background object across columns for each render
-
+game_over_flag: .word 0 #set to non-zero with game-over logic when player dies
 # Color Pallette Definition (RBG24)
 #Object colors
 col_white: .word 0x00FFFFFF
@@ -46,86 +46,44 @@ col_rise_sun: .word 0x00FFDD55 #Rising gold sun
 col_rise_mtn: .word 0x00553377 #mountain color
 col_rise_grd: .word 0x00331144 #Violet ground
 
-bob_table: .word -1, 0, 1, 0, -1, 0, 1, 0
+bob_table: .word -2, -1, 0, 1, 2, 1, 0, -1
 .text
 .globl main
 
 main:
-	#Survival timer
-	la $t8, survival_timer
-	lw $t9, 0($t8)
-	addiu $t9, $t9, 1 #increment the timer
-	sw $t9, 0($t8) #save it back to memory
+	sw $zero, survival_timer
+	sw $zero, game_over_flag
 	
-	#scroll offset
-	la $t8, scroll_offset
-	lw $t9, 0($t8)
-	addiu $t9, $t9, 1  #shift the objects to the right/left
-	andi $t9, $t9, 63 #wrap at 64 columns
-	sw $t9, 0($t8)
-
-	lw	$t0, scene_counter #current scene index
-	#scene counter logic
+	#advance scene_counter per run from 0, 1, 2, 3
+	lw $t0, scene_counter
 	addiu $t1, $t0, 1
 	li $t2, 4
 	div $t1, $t2
-	mfhi $t1 	#t1 will equal scene_counter + 1 % 4
-	sw $t1, scene_counter #save counter for next run
-	
-	beq $t0, 0, draw_daytime
-	beq $t0, 1, draw_sunset
-	beq $t0, 2, draw_nighttime
-	beq $t0, 3, draw_sunrise
-	
-	j draw_daytime
-
-#-----TEMPORARY INPUT TRAP FOR TESTING ------#
-check_keyboard:
-	lui $t8, 0xffff #mmio control base address for keyboard
-	lw $t9, 0($t8)	#load control register
-	andi $t9, $t9, 1 #check if ready bit is set (key pressed)
-	beqz $t9, check_keyboard #if no key pressed, loop and wait
-	
-	lw $t7, 4($t8) #read ascii value of key pressed
-#-------------------------------------------
-#always advance the survival_timer and the scroll_offset per step
+	mfhi $1
+	sw $t1, scene_counter
+frame_loop:
+	lw $t8, game_over_flag
+	bnez $t8, death_screen
 	la $t8, survival_timer
 	lw $t9, 0($t8)
 	addiu $t9, $t9, 1
 	sw $t9, 0($t8)
-	
+	#scroll offset to allow floating objects to move with bob table
 	la $t8, scroll_offset
 	lw $t9, 0($t8)
-	addiu $t9, $t9, 2
+	addiu $t9, $t9, 1
 	andi $t9, $t9, 63
 	sw $t9, 0($t8)
-#if c or C is typed in testing, redraw current scene with new scroll_offset
-	li $t6, 99 #if c is typed
-	beq $t7, $t6, step_scroll_only
-	li $t6, 68 #if C is typed, just to accont for both for testing
-	beq $t7, $t6, step_scroll_only
 	
-	#advance scene_counter
+	#draw scene
 	lw $t0, scene_counter
-	addiu $t1, $t0, 1
-	li $t2, 4
-	div $t1, $t2
-	mfhi $t1
-	sw $t1, scene_counter
-	j dispatch_scene
-	
-step_scroll_only:
-	lw $t0, scene_counter
-	addi $t0, $t0, -1
-	bgez $t0, dispatch_scene
-	li $t0, 3
-
-dispatch_scene:	
 	beq $t0, 0, draw_daytime
 	beq $t0, 1, draw_sunset
 	beq $t0, 2, draw_nighttime
 	beq $t0, 3, draw_sunrise
 	j draw_daytime
+	
+
 
 #---------------------------------------------------------------------
 # SCENE 0 : DAYTIME
@@ -452,7 +410,9 @@ rise_paint:
 #Exit Program
 #---------------------------
 exit_program:
-	j check_keyboard
+	j frame_loop
+death_screen:
+	li $v0, 10, syscall
 	
 	
 	
