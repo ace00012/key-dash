@@ -11,7 +11,12 @@
 - Samantha made the music and audio
 
 ## How to Run:
-- Open file (files) in MARS
+- Open mmio.asm in MARS
+- **Settings**, make sure the folllowing are checked:
+  - [X] Assemble all files in directory
+  - [X] Initialize Program Counter to global 'main' if defined
+  - [X] Permit extended (psuedo) instructions and formats
+  - [?] Delayed Branching 
 - **Tools >> Bitmap Display**, then set:
   - Unit Width: `8` , Unit Height: `8`
   - Display Width: `512`, Display Height: `512`
