@@ -86,6 +86,9 @@ mmio:
 	li $a0,20
 	syscall
 	
+	# move $gp buffer frame to display frame
+	jal complete_frame
+	
 	# repeat input loop
 	j mmio
 
@@ -240,20 +243,26 @@ generate_obstacles:
 	j spawn_triangle # else, use a triangle
     
 spawn_rectangle:
-	la $a0,rectangle
+	la $t0,rectangle
 	j spawn_setup
 spawn_triangle:
-	la $a0,triangle
+	la $t0,triangle
 
 spawn_setup:
-	li $a1,64
 	li $a2,5
 	li $a3,21
 	li $s0,5
-	lw $s1,white
-
+	
+	# random integer for color
+	li $v0,42
+	li $a0,0
+	li $a1,0xffffff	# can be any color hex. value
+	syscall		# $a0 holds color hex.
+	move $s1,$a0	# move color hex. to color argument
+	move $a0,$t0	# load in shape argument from temp. register
+	li $a1,64	# load in obstacle x position
 	jal add_obstacle
-    
+	
 	# Restore registers
 	lw $ra,0($sp)
 	lw $s0,4($sp)
