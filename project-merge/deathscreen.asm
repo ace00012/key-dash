@@ -27,6 +27,9 @@ game_over:				#delete if obstacles.asm has the transtion from game to gameover s
     jal show_time
     jal user_death_audio
     
+    # move buffer frame to display frame
+    jal complete_frame
+    
     # sleep for a moment
     li $v0,32
     li $a0,1000

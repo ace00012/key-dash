@@ -70,6 +70,9 @@ start_screen:
     li $a3, 1
     la $v1, line2
     jal draw_text
+    
+    # move buffer frame to display frame
+    jal complete_frame
 
 # Waits for the player to press the spacebar
 wait_for_space:
@@ -90,6 +93,9 @@ enter_loop:
     li $v0, 32
     li $a0, 40
     syscall
+    
+    # move buffer frame to display frame
+    jal complete_frame
 
     beq $s0, 32, game_loop
 
@@ -97,6 +103,7 @@ enter_loop:
     li $a1, 23
     li $a2, 0
     jal draw_sprite
+    
 
     addi $s0, $s0, 1
     j enter_loop
