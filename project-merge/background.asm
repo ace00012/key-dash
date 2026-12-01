@@ -344,18 +344,11 @@ update_scroll_offset:
 
 update_background_return:
 	jr $ra
-
-
 #---------------------------
 #Exit Program
 #---------------------------
 exit_program:
-	jr $ra
-	
-	
-	
-	
-	
+	jr $ra	
 	
 	
 	
