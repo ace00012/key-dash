@@ -214,10 +214,6 @@ night_col_loop:
 	bge $t0, 26, night_ground_area
 	lw $t2, col_night_sky
 	#place stars based on coordinates
-	blt $t0, 3, night_firefly_check
-	bgt $t0, 6, night_firefly_check
-	blt $t1, 50, night_firefly_check
-	bgt $t1, 54, night_firefly_check
 	lw $t2, col_night_star #paint stars
 	j night_paint
 
