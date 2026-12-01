@@ -20,7 +20,7 @@
 - **Tools >> Bitmap Display**, then set:
   - Unit Width: `8`, Unit Height: `8`
   - Display Width: `512`, Display Height: `512`
-  - Base Address: `$gp (0x10008000)`
+  - Base Address: `Global data (0x10000000)`
   - Click **Connect to MARS**
 - **Tools > Keyboard and Display MMIO Simulator**, then click **Connect to MARS**.
 - Assemble, then run
