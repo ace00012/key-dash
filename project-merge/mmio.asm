@@ -5,7 +5,7 @@ bg_color:	.word 0xff8800		# orange
 transmitter:	.word 0xffff000c	# transmitter memory address
 bg_sizeX:	.word 64		# width of background in pixels
 bg_sizeY:	.word 29		# height of background in pixels
-game_delay:	.word 50		# how long the game pauses between frames
+game_delay:	.word 20		# how long the game pauses between frames
 obstacles:	.space 120		# memory space for up to 5 obstacles (shape, x position, width, y position, height, color)
 spawn_timer:	.word 0			# number of frames since last obstacle
 spawn_interval:	.word 40		# number of frames between obstacle spawns
@@ -24,7 +24,7 @@ groundY:      .word 26
 gravity:      .word 1
 jump_force:    .word -6
 is_grounded:   .word 1
-difficulty:	.word 31
+difficulty:	.word 1
 
 .text
 .globl main, game_loop
@@ -36,6 +36,8 @@ main:
 game_loop:
 	jal start_timer # only reset global timer on death
 	sw $zero,background_state # always start in daytime 
+	li $t0,31
+	sw $t0,difficulty
 
 level_loop:
 	jal reset_player

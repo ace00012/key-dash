@@ -76,8 +76,8 @@ start_screen:
 
 # Waits for the player to press the spacebar
 wait_for_space:
-    jal check_space
-    beqz $v0, wait_for_space
+    # play music. will check for spacebar press there
+    jal theme_song_audio
 
     jal clear_screen
 
