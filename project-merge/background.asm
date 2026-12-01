@@ -117,15 +117,7 @@ day_ground_area:
 	#bushes should sit right on top of the ground around 24 or 25
 	blt $t0, 24, day_paint
 	bgt $t0, 25, day_paint
-	blt $t1, 8, day_bush2
-	bgt $t1, 13, day_bush2
-	lw $t2, col_day_bush
 	j day_paint
-	
-day_bush2:
-	blt $t1, 42, day_paint
-	bgt $t1, 47, day_paint
-	lw $t2, day_paint
 
 day_paint:
 	sw $t2, 0($s0) 	 #paint pixels
@@ -195,33 +187,7 @@ set_bird2:
 set_ground_area:
 	lw $t2, col_set_ground
 	#set location for painting cactus
-	beq $t1, 12, set_c1_stem
-	beq $t1, 11, set_c1_arm
-	beq $t1, 13, set_c1_arm
-	j set_cactus2
 	
-set_c1_stem:
-	bge $t0, 22, set_cactus_color
-	j set_cactus2
-set_c1_arm:
-	blt $t0, 23, set_cactus2
-	j set_cactus2
-	
-set_cactus2:
-	beq $t1, 44, set_c2_stem
-	beq $t1, 43, set_c2_arm
-	beq $t1, 45, set_c2_arm
-	j set_paint
-set_c2_stem:
-	bge $t0, 22, set_cactus_color
-	j set_paint
-set_c2_arm:
-	blt $t0, 23, set_paint
-	ble $t0, 24, set_cactus_color
-	j set_paint
-
-set_cactus_color: 
-	lw $t2, col_set_cactus
 set_paint:
 	sw $t2, 0($s0)
 	addiu $s0, $s0, 4
