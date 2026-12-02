@@ -1,4 +1,4 @@
-#=============================================================
+#=====================================================================================================================
 # Background File (4 Scenes)
 # MARS BitMap Display Settings:
 # 	- Display Width: 512
@@ -6,7 +6,9 @@
 # 	- Unit Width: 8
 # 	- Unit Height: 8
 #	- Base Address for Display: 0x10008000 ($gp)
-#==============================================================
+# Generative AI was used in the Paralax logic, which included scroll_offset, bob_table, and Update_Background, and
+# 	embedded in draw_### to call the function
+#==================================================================================================================
 
 .data
 scene_counter: .word 0 #Tracks which scene to draw (0: Day, 1: Sunset, 2: Night, 3: Sunrise)
