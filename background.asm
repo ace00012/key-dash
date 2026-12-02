@@ -5,13 +5,15 @@
 #	- Display Height: 256
 # 	- Unit Width: 8
 # 	- Unit Height: 8
-#	- Base Address for Display: 0x1001000 (static data)
+#	- Base Address for Display: 0x10008000 ($gp)
 #==============================================================
 
 .data
 scene_counter: .word 0 #Tracks which scene to draw (0: Day, 1: Sunset, 2: Night, 3: Sunrise)
 survival_timer: .word 0 #ccount frames/ticks survived (for death screen)
 scroll_offset: .word 0 #shift background object across columns for each render
+scroll_timer:    .word 0 #frames since last background movement
+scroll_interval: .word 4 #number of frames between each background movement
 game_over_flag: .word 0 #set to non-zero with game-over logic when player dies
 # Color Pallette Definition (RBG24)
 #Object colors
@@ -24,14 +26,12 @@ col_day_sky_hi: .word 0x004488FF
 col_day_sky_lo: .word 0x0088CCFF
 col_day_sun: .word 0x00FFFF00
 col_day_ground: .word 0x00112255
-col_day_bush: .word 0x00228B22
 
 #Sunset colors
 col_set_sky0: .word 0x00FF3366 #Top sunset pink
 col_set_sky1: .word 0x00FF7733 #Bottom sunset orange
 col_set_sun: .word 0x00FF4500 #Deep orange sun
 col_set_ground: .word 0x00221133 #Purple silhouette
-col_set_cactus: .word 0x002E6F40
 
 #Nighttime colors
 col_night_sky: .word 0x00050515 #Dark navy sky
@@ -48,49 +48,14 @@ col_rise_grd: .word 0x00331144 #Violet ground
 
 bob_table: .word -2, -1, 0, 1, 2, 1, 0, -1
 .text
-.globl main
-
-main:
-	sw $zero, survival_timer
-	sw $zero, game_over_flag
-	
-	#advance scene_counter per run from 0, 1, 2, 3
-	lw $t0, scene_counter
-	addiu $t1, $t0, 1
-	li $t2, 4
-	div $t1, $t2
-	mfhi $1
-	sw $t1, scene_counter
-frame_loop:
-	lw $t8, game_over_flag
-	bnez $t8, death_screen
-	la $t8, survival_timer
-	lw $t9, 0($t8)
-	addiu $t9, $t9, 1
-	sw $t9, 0($t8)
-	#scroll offset to allow floating objects to move with bob table
-	la $t8, scroll_offset
-	lw $t9, 0($t8)
-	addiu $t9, $t9, 1
-	andi $t9, $t9, 63
-	sw $t9, 0($t8)
-	
-	#draw scene
-	lw $t0, scene_counter
-	beq $t0, 0, draw_daytime
-	beq $t0, 1, draw_sunset
-	beq $t0, 2, draw_nighttime
-	beq $t0, 3, draw_sunrise
-	j draw_daytime
-	
-
+.globl draw_daytime, draw_sunset, draw_nighttime, draw_sunrise, update_background
 
 #---------------------------------------------------------------------
 # SCENE 0 : DAYTIME
 #---------------------------------------------------------------------	
 draw_daytime:
 	li $t0, 0	#current row y = 0		
-	la $s0, 0x10010200 #base address
+	la $s0, 0x10008000 #base address
 	
 	#compute the bob offset for the clouds to move between -2 to 2 in $s1 for paralax effect
 	lw $t7, scroll_offset
@@ -149,15 +114,7 @@ day_ground_area:
 	#bushes should sit right on top of the ground around 24 or 25
 	blt $t0, 24, day_paint
 	bgt $t0, 25, day_paint
-	blt $t1, 8, day_bush2
-	bgt $t1, 13, day_bush2
-	lw $t2, col_day_bush
 	j day_paint
-	
-day_bush2:
-	blt $t1, 42, day_paint
-	bgt $t1, 47, day_paint
-	lw $t2, day_paint
 
 day_paint:
 	sw $t2, 0($s0) 	 #paint pixels
@@ -174,7 +131,7 @@ day_paint:
 #---------------------------------------------------------------------------
 draw_sunset:
 	li $t0, 0
-	la $s0, 0x10010200
+	la $s0, 0x10008000
 	
 	lw $t7, scroll_offset
 	andi $t8, $t7, 7
@@ -227,33 +184,7 @@ set_bird2:
 set_ground_area:
 	lw $t2, col_set_ground
 	#set location for painting cactus
-	beq $t1, 12, set_c1_stem
-	beq $t1, 11, set_c1_arm
-	beq $t1, 13, set_c1_arm
-	j set_cactus2
 	
-set_c1_stem:
-	bge $t0, 22, set_cactus_color
-	j set_cactus2
-set_c1_arm:
-	blt $t0, 23, set_cactus2
-	j set_cactus2
-	
-set_cactus2:
-	beq $t1, 44, set_c2_stem
-	beq $t1, 43, set_c2_arm
-	beq $t1, 45, set_c2_arm
-	j set_paint
-set_c2_stem:
-	bge $t0, 22, set_cactus_color
-	j set_paint
-set_c2_arm:
-	blt $t0, 23, set_paint
-	ble $t0, 24, set_cactus_color
-	j set_paint
-
-set_cactus_color: 
-	lw $t2, col_set_cactus
 set_paint:
 	sw $t2, 0($s0)
 	addiu $s0, $s0, 4
@@ -269,7 +200,7 @@ set_paint:
 #--------------------------------------------------------------------------	
 draw_nighttime:
 	li $t0, 0
-	la $s0, 0x10010200
+	la $s0, 0x10008000
 	
 	lw $t7, scroll_offset
 	andi $t8, $t7, 7
@@ -332,13 +263,12 @@ night_paint:
 	addiu $t0, $t0, 1
 	blt $t0, 32, night_row_loop
 	j exit_program
-
 #----------------------------------------------------------------------------
 #SCENE 3: SUNRISE
 #--------------------------------------------------------------------------
 draw_sunrise:
 	li $t0, 0
-	la $s0, 0x10010200
+	la $s0, 0x10008000
 	
 	lw $t7, scroll_offset
 	andi $t8, $t7, 7
@@ -405,21 +335,31 @@ rise_paint:
 	addiu $t0, $t0, 1
 	blt $t0, 32, rise_row_loop
 	j exit_program
+
+#---------------------------
+#Update Background Parallax
+#---------------------------
+update_background:
+	lw $t0, scroll_timer
+	addiu $t0, $t0, 1
+	sw $t0, scroll_timer # increment scroll timer
 	
+	lw $t1, scroll_interval
+	blt $t0, $t1, update_background_return # if timer < interval, return
+	sw $zero, scroll_timer # reset scroll timer
+	
+	lw $t0,scroll_offset
+	addiu $t0,$t0,1
+	bne $t0,64,update_scroll_offset 
+	li $t0,0 # if $t0 = 64, reset to 0
+	
+update_scroll_offset:
+	sw $t0, scroll_offset
+
+update_background_return:
+	jr $ra
 #---------------------------
 #Exit Program
 #---------------------------
 exit_program:
-	j frame_loop
-death_screen:
-	li $v0, 10
-	syscall
-	
-	
-	
-	
-	
-	
-	
-	
-	
+	jr $ra	
