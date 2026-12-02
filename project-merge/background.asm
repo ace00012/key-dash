@@ -226,7 +226,7 @@ night_star_check:
 	addu $t3, $t3, $t1
 	rem $t3, $t3, 23
 	bnez $t3, night_paint
-	lw $t2, col_night_star
+	lw $t2, col_night_sky
 	j night_paint
 night_ground_area:
 	lw $t2, col_night_grd
