@@ -60,12 +60,12 @@ draw_daytime:
 	la $s0, 0x10008000 #base address
 	
 	#compute the bob offset for the clouds to move between -2 to 2 in $s1 for paralax effect
-	lw $t7, scroll_offset
-	andi $t8, $t7, 7
-	sll $t8, $t8, 2
-	la $t9, bob_table
-	addu $t9, $t9, $t8
-	lw $s1, 0($t9)
+	lw $t7, scroll_offset #store value of scroll_offset to t7
+	andi $t8, $t7, 7 #choose an index between 0 to 7 with bit AND
+	sll $t8, $t8, 2 #conver the indext into a byte offset, which multiplies index by 4
+	la $t9, bob_table #get the bob_table's starting address
+	addu $t9, $t9, $t8 #find the selected entry
+	lw $s1, 0($t9) #load the actual value in s1
 
 day_row_loop:
 	li $t1, 0
@@ -90,10 +90,10 @@ day_sun_check:
 	j day_paint
 
 day_cloud_check:
-	li $t3, 3
-	addu $t3, $t3, $s1
-	li $t4, 4
-	addu $t4, $t4, $s1
+	li $t3, 3 #cloud's starting row vertical boundaries, 3 + bob value
+	addu $t3, $t3, $s1 #add calculated bob value to t3
+	li $t4, 4 #cloud's ending row for vertical boundaries, 4 + bob value
+	addu $t4, $t4, $s1 #add calculated bob value to t4
 	blt $t0, $t3, day_paint
 	bgt $t0, $t4, day_paint
 	addu $t5, $t1, $t7
@@ -113,7 +113,7 @@ day_cloud2:
 day_ground_area:
 	lw $t2, col_day_ground
 	
-	#bushes should sit right on top of the ground around 24 or 25
+
 	blt $t0, 24, day_paint
 	bgt $t0, 25, day_paint
 	j day_paint
@@ -134,7 +134,8 @@ day_paint:
 draw_sunset:
 	li $t0, 0
 	la $s0, 0x10008000
-	
+
+#compute the bob offset for the clouds to move between -2 to 2 in $s1 for paralax effect
 	lw $t7, scroll_offset
 	andi $t8, $t7, 7
 	sll $t8, $t8, 2
@@ -203,7 +204,8 @@ set_paint:
 draw_nighttime:
 	li $t0, 0
 	la $s0, 0x10008000
-	
+
+#compute the bob offset for the clouds to move between -2 to 2 in $s1 for paralax effect
 	lw $t7, scroll_offset
 	andi $t8, $t7, 7
 	sll $t8, $t8, 2
@@ -271,7 +273,8 @@ night_paint:
 draw_sunrise:
 	li $t0, 0
 	la $s0, 0x10008000
-	
+
+#compute the bob offset for the clouds to move between -2 to 2 in $s1 for paralax effect
 	lw $t7, scroll_offset
 	andi $t8, $t7, 7
 	sll $t8, $t8, 2
@@ -342,9 +345,9 @@ rise_paint:
 #Update Background Parallax
 #---------------------------
 update_background:
-	lw $t0, scroll_timer
-	addiu $t0, $t0, 1
-	sw $t0, scroll_timer # increment scroll timer
+	lw $t0, scroll_timer #load value of scroll_timer to t0
+	addiu $t0, $t0, 1 #add 1 to the value of scroll_timer in t0
+	sw $t0, scroll_timer # increment scroll timer and return to memory
 	
 	lw $t1, scroll_interval
 	blt $t0, $t1, update_background_return # if timer < interval, return
