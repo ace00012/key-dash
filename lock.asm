@@ -51,7 +51,8 @@ tc_loop:
 
 ##DELETE ^^^^^^^^
 
-lock_check_hit:
+
+lock_check_hit:        # checks if key touches lock ($a0=keyX, $a1=keyY, $a2=w, $a3=h)
     lw $t0, lockState
     bne $t0,$zero, lch_done
 
@@ -103,14 +104,15 @@ lock_draw:
     li $t1, 2
     beq $t0,$t1, pose_open
 
+    #$s2=shackle lift, $s3=right leg on/off, $s4=keyhole color
     lw $t2, lockStep
     li $s4, 0x00CC00
     li $s2, 0
     li $s3, 1
-    beq $t2,$zero, anim_advance
+    beq $t2,$zero, anim_advance    #green hole shows
     li $s2, 1
     li $t3, 1
-    beq $t2,$t3, anim_advance
+    beq $t2,$t3, anim_advance      #lock opens
     li $s3, 0
 
 anim_advance:
