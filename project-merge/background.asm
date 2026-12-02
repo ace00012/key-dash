@@ -19,6 +19,7 @@ game_over_flag: .word 0 #set to non-zero with game-over logic when player dies
 #Object colors
 col_white: .word 0x00FFFFFF
 col_bird: .word 0x00111111
+col_firefly: .word 0x00ADFF2F
 
 #Daytime colors
 col_day_sky_hi: .word 0x004488FF
@@ -214,10 +215,30 @@ night_col_loop:
 	bge $t0, 26, night_ground_area
 	lw $t2, col_night_sky
 	#place stars based on coordinates
+	blt $t0, 3, night_firefly_check
+	bgt $t0, 6, night_firefly_check
+	blt $t1, 50, night_firefly_check
+	bgt $t1, 54, night_firefly_check
 	lw $t2, col_night_star #paint stars
 	j night_paint
 
-
+night_firefly_check:
+	addu $t5, $t1, $t7
+	andi $t5, $t5, 63
+	li $t3, 8
+	addu $t3, $t3, $s1
+	bne $t0, $t3, night_firefly2
+	beq $t5, 16, night_firefly_color
+	
+night_firefly2:
+	li $t3, 11
+	subu $t3, $t3, $s1
+	bne $t0, $t3, night_star_check
+	beq $t5, 38, night_firefly_color
+	j night_star_check
+night_firefly_color:
+	bgt $t0, 12, night_paint
+	j night_paint
 night_star_check:
 	bgt $t0, 12, night_paint
 	mul $t3, $t1, 17
@@ -226,7 +247,7 @@ night_star_check:
 	addu $t3, $t3, $t1
 	rem $t3, $t3, 23
 	bnez $t3, night_paint
-	lw $t2, col_night_sky
+	lw $t2, col_night_star
 	j night_paint
 night_ground_area:
 	lw $t2, col_night_grd
@@ -242,7 +263,6 @@ night_paint:
 	addiu $t0, $t0, 1
 	blt $t0, 32, night_row_loop
 	j exit_program
-
 #----------------------------------------------------------------------------
 #SCENE 3: SUNRISE
 #--------------------------------------------------------------------------
