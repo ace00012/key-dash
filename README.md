@@ -2,6 +2,9 @@
 ## About Key Dash:
 - Our game Key Dash is an exhilarating twist on Geometry Dash and the Dino Game. Key Dash allows you to play as an autonomous key charged with dodging random and challenging objects that are being hurled at you in hopes of making it to the end of each level and “unlock” your real running potential.
 
+## YouTube Link:
+https://youtu.be/_8Pak2mjhzM?si=PTX6SPbyLiSMC_Bu
+
 ## Collaborators:
 - Alyssandra built the backgrounds - used generative ai to pursue ambition of applying paralax animation to background objects
 - Austin worked on the keyboard input functionality
